@@ -628,6 +628,36 @@ class GoodPhonePlugin : Plugin() {
         }
     }
 
+    @PluginMethod
+    fun presentForensics(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject ?: JSONObject()
+        NativeScreenHost.runOnUi {
+            ForensicsStore.raw = raw
+            NativeScreenHost.present(
+                key = "forensics",
+                overlay = false,
+                onBack = { closeForensics() },
+            ) {
+                ForensicsScreen(
+                    onAction = { action -> GoodPhoneEvents.send("forensicsAction", action) },
+                    onClose = { closeForensics() },
+                )
+            }
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun dismissForensics(call: PluginCall) {
+        NativeScreenHost.dismiss("forensics")
+        call.resolve()
+    }
+
+    private fun closeForensics() {
+        GoodPhoneEvents.send("forensicsAction", JSONObject().put("type", "close"))
+        NativeScreenHost.dismiss("forensics")
+    }
+
     private fun offlineResult(call: PluginCall) {
         val payload = OfflineStore.offlinePayload(getContext())
         call.resolve(JSObject.fromJSONObject(payload))

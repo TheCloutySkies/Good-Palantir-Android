@@ -68,6 +68,11 @@ object GoodRoutes {
         return value
     }
 
+    /** Puts the case back when Batman Mode has not received its cases yet. */
+    fun restorePendingCase(id: String) {
+        if (pendingCaseId == null) pendingCaseId = id
+    }
+
     /** Recent cases become dynamic shortcuts beside the five static quick actions. */
     fun setRecentCases(context: Context, cases: JSONArray) {
         try {

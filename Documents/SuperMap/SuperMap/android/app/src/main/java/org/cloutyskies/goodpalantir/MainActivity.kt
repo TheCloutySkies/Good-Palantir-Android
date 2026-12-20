@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import androidx.core.view.WindowCompat
 import com.getcapacitor.BridgeActivity
+import org.cloutyskies.goodpalantir.native.BatmanNativePlugin
 import org.cloutyskies.goodpalantir.native.GoodAppState
 import org.cloutyskies.goodpalantir.native.GoodFirstRun
 import org.cloutyskies.goodpalantir.native.GoodNotifications
@@ -21,6 +22,7 @@ import org.json.JSONObject
 class MainActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(GoodPhonePlugin::class.java)
+        registerPlugin(BatmanNativePlugin::class.java)
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         NativeScreenHost.attach(this)
