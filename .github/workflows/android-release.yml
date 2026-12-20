@@ -18,6 +18,9 @@ name: Android APK release
 
 on:
   push:
+    branches:
+      # Pushing a release/vX.Y branch runs the same build as a vX.Y tag.
+      - 'release/v*'
     tags:
       - 'v*'
   workflow_dispatch:
@@ -48,6 +51,8 @@ jobs:
           set -euo pipefail
           if [ "${{ github.ref_type }}" = "tag" ]; then
             TAG="${{ github.ref_name }}"
+          elif [ "${{ github.ref_type }}" = "branch" ] && [[ "${{ github.ref_name }}" == release/v* ]]; then
+            TAG="${GITHUB_REF_NAME#release/}"
           elif [ -n "${{ inputs.version }}" ]; then
             TAG="${{ inputs.version }}"
           else
