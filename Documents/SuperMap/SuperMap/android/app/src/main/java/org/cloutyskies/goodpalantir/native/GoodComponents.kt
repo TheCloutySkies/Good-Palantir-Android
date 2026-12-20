@@ -47,10 +47,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +60,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import org.cloutyskies.goodpalantir.R
 
 @Composable
@@ -123,12 +127,29 @@ fun GoodTopBar(
 
 @Composable
 fun GoodMark(size: Dp = 32.dp) {
-    Image(
-        painter = painterResource(R.mipmap.ic_launcher_round),
-        contentDescription = "Good Palantir",
-        contentScale = ContentScale.Crop,
-        modifier = Modifier.size(size),
-    )
+    val context = LocalContext.current
+    // The launcher icon is an adaptive icon (XML); painterResource can only
+    // decode vector or raster drawables, so the icon is drawn into a bitmap
+    // once here. This is the screen every launch and first-run setup opens on.
+    val mark = remember {
+        try {
+            ContextCompat.getDrawable(context, R.mipmap.ic_launcher_round)?.toBitmap(192, 192)
+        } catch (_: Exception) {
+            null
+        }
+    }
+    if (mark != null) {
+        Image(
+            bitmap = mark.asImageBitmap(),
+            contentDescription = "Good Palantir",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size),
+        )
+    } else {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+            Text("◉", fontSize = goodSp(20f), color = MaterialTheme.colorScheme.primary)
+        }
+    }
 }
 
 @Composable
