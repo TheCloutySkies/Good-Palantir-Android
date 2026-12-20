@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="threat"
+        android:enabled="true"
+        android:icon="@drawable/ic_good_notification"
+        android:shortcutShortLabel="@string/shortcut_threat"
+        android:shortcutLongLabel="@string/shortcut_threat_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.cloutyskies.goodpalantir"
+            android:targetClass="org.cloutyskies.goodpalantir.MainActivity"
+            android:data="goodpalantir://open?path=%2Fdashboard" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="thielbot"
+        android:enabled="true"
+        android:icon="@drawable/ic_good_notification"
+        android:shortcutShortLabel="@string/shortcut_thielbot"
+        android:shortcutLongLabel="@string/shortcut_thielbot_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.cloutyskies.goodpalantir"
+            android:targetClass="org.cloutyskies.goodpalantir.MainActivity"
+            android:data="goodpalantir://open?path=%2Fthielbot" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="flock"
+        android:enabled="true"
+        android:icon="@drawable/ic_good_notification"
+        android:shortcutShortLabel="@string/shortcut_flock"
+        android:shortcutLongLabel="@string/shortcut_flock_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.cloutyskies.goodpalantir"
+            android:targetClass="org.cloutyskies.goodpalantir.MainActivity"
+            android:data="goodpalantir://open?path=%2Fmaps&amp;mode=flock" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="print-map"
+        android:enabled="true"
+        android:icon="@drawable/ic_good_notification"
+        android:shortcutShortLabel="@string/shortcut_print"
+        android:shortcutLongLabel="@string/shortcut_print_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.cloutyskies.goodpalantir"
+            android:targetClass="org.cloutyskies.goodpalantir.MainActivity"
+            android:data="goodpalantir://open?path=%2Fmaps&amp;mode=print" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="messages"
+        android:enabled="true"
+        android:icon="@drawable/ic_good_notification"
+        android:shortcutShortLabel="@string/shortcut_messages"
+        android:shortcutLongLabel="@string/shortcut_messages_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.cloutyskies.goodpalantir"
+            android:targetClass="org.cloutyskies.goodpalantir.MainActivity"
+            android:data="goodpalantir://open?path=%2Fdashboard&amp;action=messages" />
+    </shortcut>
+</shortcuts>

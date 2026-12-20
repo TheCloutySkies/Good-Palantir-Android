@@ -427,6 +427,7 @@ export default function MobileAccountNative() {
         return
       }
       if (type === 'replayCustomization') {
+        GoodPhone.setCustomizeSeen({ seen: false }).catch(() => {})
         navigateRef.current('/dashboard')
       }
     }

@@ -149,14 +149,14 @@ jobs:
           chmod +x android/gradlew
           cd android
           if [ "$SIGNED" = "true" ]; then
-            ./gradlew --no-daemon assembleRelease \
+            ./gradlew --no-daemon :app:assembleRelease \
               -PappVersionCode="$VERSION_CODE" \
               -PappVersionName="$VERSION_NAME"
             APK_NAME="good-palantir-${VERSION_NAME}-android.apk"
             cp app/build/outputs/apk/release/app-release.apk \
               "$GITHUB_WORKSPACE/$APK_NAME"
           else
-            ./gradlew --no-daemon assembleDebug \
+            ./gradlew --no-daemon :app:assembleDebug \
               -PappVersionCode="$VERSION_CODE" \
               -PappVersionName="$VERSION_NAME"
             APK_NAME="good-palantir-${VERSION_NAME}-android-debug.apk"
@@ -164,6 +164,12 @@ jobs:
               "$GITHUB_WORKSPACE/$APK_NAME"
           fi
           echo "APK_FILE=$APK_NAME" >> "$GITHUB_ENV"
+          # The Wear OS companion tile builds beside the phone APK.
+          ./gradlew --no-daemon :wear:assembleDebug
+          WEAR_APK="good-palantir-${VERSION_NAME}-wear.apk"
+          cp wear/build/outputs/apk/debug/wear-debug.apk \
+            "$GITHUB_WORKSPACE/$WEAR_APK"
+          echo "WEAR_APK_FILE=$WEAR_APK" >> "$GITHUB_ENV"
 
       - name: Write release notes
         shell: bash
@@ -176,6 +182,7 @@ jobs:
             echo
             echo "- Package: \`org.cloutyskies.goodpalantir\`"
             echo "- Web shell: the same React build and Render API as the iPhone wrapper"
+            echo "- Wear OS companion tile: \`${WEAR_APK_FILE}\` (threat level, Doomsday Clock and top headline)"
             if [ "$SIGNED" = "true" ]; then
               echo "- Signing: release key from repository secrets"
             else
@@ -197,5 +204,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Good Palantir ${{ steps.version.outputs.version_name }} (Android)
           body_path: android-release-notes.md
-          files: ${{ env.APK_FILE }}
+          files: |
+            ${{ env.APK_FILE }}
+            ${{ env.WEAR_APK_FILE }}
           fail_on_unmatched_files: true

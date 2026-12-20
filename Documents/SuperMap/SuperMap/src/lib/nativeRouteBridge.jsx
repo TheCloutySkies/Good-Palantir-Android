@@ -6,7 +6,7 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { registerPlugin } from '@capacitor/core'
-import { isIosNativeApp } from './nativePlatform'
+import { isNativeApp } from './nativePlatform'
 import { requestMapsMode } from './mapsModeRequest'
 import { safePushRoute } from './socialPure'
 import { useSuperMapAccount } from '../features/accounts/SuperMapAccounts'
@@ -30,7 +30,7 @@ export default function NativeRouteBridge() {
   }, [openMessages])
 
   useEffect(() => {
-    if (!isIosNativeApp()) return undefined
+    if (!isNativeApp()) return undefined
     let alive = true
     let handle = null
     const onRoute = (event) => {

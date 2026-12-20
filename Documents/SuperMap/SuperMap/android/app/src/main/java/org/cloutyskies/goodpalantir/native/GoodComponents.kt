@@ -337,9 +337,26 @@ fun GoodTabBar(selectedId: String, onSelect: (GoodTabDefinition) -> Unit) {
     }
 }
 
+/**
+ * Links leave the app through Chrome Custom Tabs, keeping the Good Palantir
+ * task one swipe away; a device without a Custom Tabs browser falls back to a
+ * plain VIEW intent.
+ */
 fun openExternal(context: Context, url: String?) {
     val target = url?.trim().orEmpty()
     if (target.isEmpty()) return
+    if (target.startsWith("http://") || target.startsWith("https://")) {
+        try {
+            val customTab = androidx.browser.customtabs.CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .build()
+            customTab.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            customTab.launchUrl(context, Uri.parse(target))
+            return
+        } catch (_: Exception) {
+            // Fall through to the plain browser intent.
+        }
+    }
     try {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)

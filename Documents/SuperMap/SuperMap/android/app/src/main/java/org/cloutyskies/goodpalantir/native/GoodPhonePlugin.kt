@@ -40,8 +40,14 @@ object GoodPhoneEvents {
 @CapacitorPlugin(name = "GoodPhone")
 class GoodPhonePlugin : Plugin() {
     override fun load() {
-        GoodPrefs.init(getContext())
+        val context = getContext()
+        GoodPrefs.init(context)
+        OfflineStore.init(context)
+        GoodNotifications.ensureChannels(context)
+        GoodWork.schedule(context)
         GoodPhoneEvents.bind(this)
+        GoodRoutes.bind(this)
+        GoodShareTarget.bind(this)
         GoodPrefs.onLayoutChanged = {
             NativeScreenHost.runOnUi {
                 sendToWeb("layoutAction", JSObject().put("layout", GoodPrefs.exportLayout()))
@@ -268,12 +274,21 @@ class GoodPhonePlugin : Plugin() {
         val seen = call.getBoolean("seen") ?: true
         NativeScreenHost.runOnUi {
             GoodPrefs.markCustomizeSeen(seen)
+            if (!seen) GoodFirstRun.show()
             call.resolve()
         }
     }
 
     @PluginMethod
     fun routeReady(call: PluginCall) {
+        GoodRoutes.ready(this)
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun setRecentCases(call: PluginCall) {
+        val cases = call.getArray("cases") as? JSONArray ?: JSONArray()
+        NativeScreenHost.runOnUi { GoodRoutes.setRecentCases(getContext(), cases) }
         call.resolve()
     }
 
@@ -471,6 +486,7 @@ class GoodPhonePlugin : Plugin() {
         val returnPath = call.getString("returnPath") ?: ""
         val initialQuestion = call.getString("initialQuestion") ?: ""
         val client = call.getObject("client") as? JSONObject
+        OfflineStore.setApiBase(getContext(), apiBase)
         NativeScreenHost.runOnUi {
             ThielBotUi.apiBase = apiBase
             ThielBotUi.client = client
@@ -612,42 +628,44 @@ class GoodPhonePlugin : Plugin() {
         }
     }
 
+    private fun offlineResult(call: PluginCall) {
+        val payload = OfflineStore.offlinePayload(getContext())
+        call.resolve(JSObject.fromJSONObject(payload))
+    }
+
     @PluginMethod
-    fun presentForensics(call: PluginCall) {
-        val raw = call.getObject("data") as? JSONObject ?: JSONObject()
-        NativeScreenHost.runOnUi {
-            ForensicsStore.raw = raw
-            NativeScreenHost.present(
-                key = "forensics",
-                overlay = false,
-                onBack = { closeForensics() },
-            ) {
-                ForensicsScreen(
-                    onAction = { action -> GoodPhoneEvents.send("forensicsAction", action) },
-                    onClose = { closeForensics() },
-                )
-            }
-            call.resolve()
+    fun getOfflineState(call: PluginCall) {
+        NativeScreenHost.runOnUi { offlineResult(call) }
+    }
+
+    @PluginMethod
+    fun refreshOffline(call: PluginCall) {
+        if (OfflineStore.busy) {
+            NativeScreenHost.runOnUi { offlineResult(call) }
+            return
         }
+        Thread {
+            OfflineStore.init(getContext())
+            OfflineStore.refreshAll(getContext(), notify = true)
+            NativeScreenHost.runOnUi { offlineResult(call) }
+        }.start()
     }
 
     @PluginMethod
-    fun dismissForensics(call: PluginCall) {
-        NativeScreenHost.dismiss("forensics")
-        call.resolve()
-    }
-
-    private fun closeForensics() {
-        GoodPhoneEvents.send("forensicsAction", JSONObject().put("type", "close"))
-        NativeScreenHost.dismiss("forensics")
-    }
-    @PluginMethod fun getOfflineState(call: PluginCall) {
-        call.resolve(JSObject().put("areas", JSONArray()).put("alertsEnabled", false))
-    }
-    @PluginMethod fun refreshOffline(call: PluginCall) {
-        call.resolve(JSObject().put("areas", JSONArray()).put("alertsEnabled", false))
-    }
-    @PluginMethod fun setMyArea(call: PluginCall) {
-        call.resolve(JSObject().put("areas", JSONArray()).put("alertsEnabled", false))
+    fun setMyArea(call: PluginCall) {
+        val lat = call.getDouble("lat") ?: 0.0
+        val lon = call.getDouble("lon") ?: 0.0
+        val radius = call.getDouble("radiusMiles") ?: 25.0
+        val name = call.getString("name") ?: "My area"
+        NativeScreenHost.runOnUi {
+            OfflineStore.init(getContext())
+            OfflineStore.setMyArea(getContext(), name, lat, lon, radius)
+            offlineResult(call)
+        }
+        Thread {
+            if (OfflineStore.myArea != null) {
+                OfflineStore.refreshLocalAlerts(getContext(), notify = true)
+            }
+        }.start()
     }
 }

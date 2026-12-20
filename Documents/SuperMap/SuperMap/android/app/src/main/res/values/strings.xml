@@ -4,4 +4,28 @@
     <string name="title_activity_main">Good Palantir</string>
     <string name="package_name">org.cloutyskies.goodpalantir</string>
     <string name="custom_url_scheme">org.cloutyskies.goodpalantir</string>
+
+    <string name="shortcut_threat">Threat Summary</string>
+    <string name="shortcut_threat_long">Open the Threat Summary</string>
+    <string name="shortcut_thielbot">ThielBot</string>
+    <string name="shortcut_thielbot_long">Ask ThielBot</string>
+    <string name="shortcut_flock">Flock Cameras</string>
+    <string name="shortcut_flock_long">Open Maps on Flock cameras</string>
+    <string name="shortcut_print">Print Map</string>
+    <string name="shortcut_print_long">Print the current map</string>
+    <string name="shortcut_messages">Messages</string>
+    <string name="shortcut_messages_long">Open Messages</string>
+
+    <string name="tile_threat">Threat Summary</string>
+    <string name="tile_thielbot">ThielBot</string>
+    <string name="tile_flock">Flock Cameras</string>
+
+    <string name="widget_threat">Threat Summary</string>
+    <string name="widget_headlines">Headlines</string>
+    <string name="widget_quakes">Earthquakes</string>
+    <string name="widget_cases">Batman cases</string>
+    <string name="widget_threat_description">The threat level and the Doomsday Clock.</string>
+    <string name="widget_headlines_description">The latest headlines.</string>
+    <string name="widget_quakes_description">Recent earthquakes from USGS.</string>
+    <string name="widget_cases_description">Your recent Batman Mode cases.</string>
 </resources>

@@ -3,11 +3,13 @@ package org.cloutyskies.goodpalantir.native
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -337,10 +339,24 @@ fun MessengerScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
             )
         },
     ) {
-        if (activeId.isNotBlank()) {
-            MessengerChat(raw, onAction)
-        } else {
-            MessengerList(raw, onAction)
+        // Wide screens (tablets, foldables, Chromebooks) keep the conversation list beside the chat.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            if (maxWidth >= 840.dp) {
+                Row(Modifier.fillMaxSize()) {
+                    Column(Modifier.weight(0.42f).fillMaxHeight()) { MessengerList(raw, onAction) }
+                    if (activeId.isNotBlank()) {
+                        Column(Modifier.weight(0.58f).fillMaxHeight()) { MessengerChat(raw, onAction) }
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    if (activeId.isNotBlank()) {
+                        MessengerChat(raw, onAction)
+                    } else {
+                        MessengerList(raw, onAction)
+                    }
+                }
+            }
         }
     }
 }

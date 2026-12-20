@@ -24,9 +24,15 @@ builds the APK on GitHub's runner and attaches it to a GitHub Release.
   `GoodPhonePlugin.kt` implements the same `GoodPhone` methods/events as
   `GoodPhonePlugin.swift`; `Mobile*Native.jsx` remains the payload/action
   contract.
-- Native Compose screens already enabled for Android: **Home**, **Tools and
+- Native Compose screens enabled for Android: **Home**, **Tools and
   Resources**, **Handover**, **Search**, **News**, **Crime**, **Account/Settings**,
-  **Messenger** and **ThielBot**. The native UI uses Material 3 / Material You
+  **Messenger**, **ThielBot**, **Maps** and **Bulletin/Social**. Maps draws on
+  MapLibre Android with the keyless Dark Gray, OpenStreetMap, Hybrid and Topo
+  raster basemaps, community pins, Flock cameras, live webcams, earthquake
+  hazards, aircraft, place search, saved areas and the Print sheet (PDF through
+  `PdfDocument`, shared or saved with SAF). Bulletin/Social covers the feed,
+  bulletins and comments, groups and threads, albums with photo uploads, pals,
+  profile editing and statuses. The native UI uses Material 3 / Material You
   dynamic color with a branded fallback, standard Material 3 controls and the
   existing custom bottom tabs / All Screens sheet. The theme, accent, text size
   and layout prefs (`GoodPrefs.kt`) stay in step with the web shell. Vault
@@ -34,34 +40,60 @@ builds the APK on GitHub's runner and attaches it to a GitHub Release.
   Media3 ExoPlayer with browser fallback; ThielBot calls the Render API from
   Kotlin. Android's hardware Back closes the Compose screen first and minimizes
   from Home.
-- The remaining routes still use the web phone shell until their Compose
-  phases land: Maps/Print, Bulletin/Social, Batman Mode, Forensics, first-run
-  customization, offline areas and background refresh, backup/restore and
-  Custom Tabs/shortcuts. Native Capacitor plugins still do the phone-level work
-  (geolocation, browser, share sheet, filesystem saves, status bar, haptics
-  and app lifecycle).
-- Maps on Android use the web MapLibre views: the touch-first Community map,
-  the existing live map (`MapView`) for the other `/maps/...` routes, and the
-  mobile layout of Print. The iOS MapKit screen is still iPhone-only.
+- Batman Mode and Forensics currently open the shared web views (`BatmanView`
+  and `MediaForensics`) from `MobileApp.jsx`. The native building blocks stay
+  in the tree and compile: `BatmanScreen.kt`/`BatmanMap.kt` (cases, workspace,
+  links, ThielBot analysis, reports, MapLibre case map) and
+  `ForensicsScreen.kt` with `ImageLab.kt`/`AudioBench.kt`/`AudioDsp.kt` (image
+  lab, audio waveform, spectrogram, playback, levels, PNG/CSV exports and
+  image report PDF).
+- First-run setup: the six-step `GoodCustomizeFlow` (welcome, look, tabs,
+  dashboard cards, area with the notification permission, ready) shows on
+  first launch, and Settings → Privacy → Replay customization brings it back.
+- Offline areas, background refresh and notifications: `OfflineStore` keeps
+  My area and saved areas, downloads the keyless Dark Gray tiles inside the
+  radius and reads local alerts/news; `OfflineRefreshWorker` runs every 30
+  minutes with WorkManager and posts local notifications for threat level,
+  Doomsday Clock, saved-area alerts and completed downloads. Live Updates
+  progress notifications follow offline refreshes and ThielBot answers.
+  Settings → Offline manages the areas, the alerts switch and a refresh now.
+- Backup and restore: Settings → Offline exports the look, layout, bottom
+  tabs, cards and offline areas to a JSON file through the Storage Access
+  Framework, imports it back and shares a copy.
+- Browser and shortcuts: external links open in Chrome Custom Tabs, the five
+  quick actions (Threat Summary, ThielBot, Flock Cameras, Print Map, Messages)
+  are static shortcuts in `res/xml/shortcuts.xml`, recent Batman cases are
+  dynamic shortcuts, and `goodpalantir://open?path=...` deep links route to the
+  matching screen. Notifications, widgets and Quick Settings tiles use the same
+  route.
+- Sign-in: Credential Manager offers to save and fill the password, and the
+  email/password fields carry Compose autofill hints. Full passkey (WebAuthn)
+  sign-in still needs relying-party endpoints on the API; the Android side is
+  ready for it once those exist.
+- Android-only surfaces: four Glance home screen widgets (Threat Summary,
+  Headlines, Earthquakes, Cases), three Quick Settings tiles (Threat Summary,
+  ThielBot, Flock Cameras), a share target for links, text and photos (routes
+  to Vault, a Batman case or Forensics and copies the content to the
+  clipboard), a Wear OS companion tile in `android/wear` (threat level,
+  Doomsday Clock and top headline), Picture-in-Picture for News videos and the
+  webcam sheet, and two-pane Messenger on tablets and foldables with keyboard
+  shortcuts (Ctrl+K, M, N, T, B, S and Esc).
 - `/news/videos`, `/news/x`, `/news/broadcasts`, `/search` and `/handover` have
   phone-screen routes; the Maps and News sub-tabs are reachable from the chips
   under the phone header.
-- Android's system Back button closes sheets/overlays first, then walks the
-  phone stack, then minimizes from Home. The iOS wrapper still uses its native
-  navigation.
 - `@capacitor-firebase/authentication` signs in with Google on Android when
   `google-services.json` is packaged. Without it, `GoodPalantirApp.java`
   initializes the default Firebase app from public project values, so email,
   anonymous accounts and Firestore still work and the app does not crash at
   startup; Google sign-in shows a configuration message instead.
 - `android/app/src/main/res` carries the Good Palantir launcher icon, adaptive
-  icon and splash screens generated from the iOS icon.
+  icon and splash screens generated from the iOS icon, plus the notification
+  icon, the shortcut and widget definitions and the Quick Settings tiles.
 
-What still uses the web phone shell on Android: Maps/Print, Bulletin/Social,
-Batman Mode, Forensics, first-run customization, offline areas/background
-refresh, backup/restore, and Siri/Spotlight equivalents. Those are the next
-Compose phases; the APK remains usable in the meantime because each unported
-route keeps its web fallback.
+What still uses the web phone shell on Android: Batman Mode and Forensics (the
+shared web views), Batman Mode's former native host and Siri/Spotlight
+equivalents. The remaining routes above have native Compose screens; anything
+not in the set keeps its web fallback.
 
 ## Put an APK on GitHub Releases
 
@@ -146,7 +178,8 @@ cd android
 ```
 
 Outputs are under `android/app/build/outputs/apk/debug/app-debug.apk` and
-`android/app/build/outputs/apk/release/app-release.apk`. Install with
+`android/app/build/outputs/apk/release/app-release.apk`; the Wear OS companion
+APK is `android/wear/build/outputs/apk/debug/wear-debug.apk` (`./gradlew :wear:assembleDebug`). Install with
 `adb install -r <apk>`, or copy the APK to the phone and open it.
 
 For a local release build, create `android/key.properties` (gitignored):

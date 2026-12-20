@@ -82,6 +82,11 @@ private val BATMAN_WORKSPACE_TABS = listOf(
     "map" to "Map",
 )
 
+/** Shared with the hardware back button so it steps through Batman Mode's routes. */
+object BatmanUi {
+    var onBack: (() -> Boolean)? = null
+}
+
 private sealed interface BatmanRoute {
     data object Home : BatmanRoute
     data object Search : BatmanRoute

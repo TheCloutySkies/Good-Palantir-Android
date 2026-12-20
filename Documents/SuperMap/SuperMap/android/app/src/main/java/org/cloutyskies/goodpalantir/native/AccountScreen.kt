@@ -36,7 +36,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -144,6 +147,8 @@ private fun AccountBanner(raw: JSONObject) {
 
 @Composable
 private fun ColumnScope.SignInPanel(raw: JSONObject, onAction: (JSONObject) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var mode by remember { mutableStateOf("signin") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -181,7 +186,7 @@ private fun ColumnScope.SignInPanel(raw: JSONObject, onAction: (JSONObject) -> U
                     onValueChange = { name = it },
                     label = { Text("Display name") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().goodAutofillUsername(),
                 )
             }
         }
@@ -192,7 +197,7 @@ private fun ColumnScope.SignInPanel(raw: JSONObject, onAction: (JSONObject) -> U
                 label = { Text("Email") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().goodAutofillEmail(),
             )
         }
         item(key = "auth-password") {
@@ -203,7 +208,7 @@ private fun ColumnScope.SignInPanel(raw: JSONObject, onAction: (JSONObject) -> U
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().goodAutofillPassword(newPassword = mode == "signup"),
             )
         }
         item(key = "auth-submit") {
@@ -218,6 +223,24 @@ private fun ColumnScope.SignInPanel(raw: JSONObject, onAction: (JSONObject) -> U
                     .put("password", password)
                 if (mode == "signup") action.put("name", name.trim())
                 accountAction(action, onAction)
+                // Credential Manager offers to save the password for the next sign-in.
+                val savedEmail = email.trim()
+                val savedPassword = password
+                scope.launch { GoodPasskeys.savePassword(context, savedEmail, savedPassword) }
+            }
+        }
+        item(key = "auth-saved") {
+            GoodSecondaryButton("Fill saved sign-in", Modifier.fillMaxWidth()) {
+                scope.launch {
+                    val saved = GoodPasskeys.savedPassword(context)
+                    if (saved == null) {
+                        AccountUi.message = "No saved sign-in for Good Palantir yet. Sign in once and Android will offer to save it."
+                    } else {
+                        email = saved.first
+                        password = saved.second
+                        mode = "signin"
+                    }
+                }
             }
         }
         item(key = "auth-other") {
@@ -240,6 +263,12 @@ private fun ColumnScope.SignInPanel(raw: JSONObject, onAction: (JSONObject) -> U
                 fontSize = goodSp(13f),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        item(key = "auth-offline") {
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GoodOfflinePanel()
+                GoodBackupCard()
+            }
         }
     }
 }
@@ -693,7 +722,7 @@ private fun ColumnScope.PrivacyPanel(raw: JSONObject, onAction: (JSONObject) -> 
 fun AccountScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
     val raw = AccountStore.raw
     val signedIn = jsonBool(raw, "signedIn", false)
-    val tabs = listOf("vault" to "Vault", "profile" to "Profile", "pals" to "Pals", "storage" to "Storage", "privacy" to "Privacy")
+    val tabs = listOf("vault" to "Vault", "profile" to "Profile", "pals" to "Pals", "storage" to "Storage", "offline" to "Offline", "privacy" to "Privacy")
     var tab by remember { mutableStateOf("vault") }
 
     GoodScreen(
@@ -752,6 +781,13 @@ fun AccountScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                 "profile" -> ProfilePanel(raw, onAction)
                 "pals" -> PalsPanel(raw, onAction)
                 "storage" -> StoragePanel(raw, onAction)
+                "offline" -> Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GoodOfflinePanel()
+                    GoodBackupCard()
+                }
                 "privacy" -> PrivacyPanel(raw, onAction)
             }
         }

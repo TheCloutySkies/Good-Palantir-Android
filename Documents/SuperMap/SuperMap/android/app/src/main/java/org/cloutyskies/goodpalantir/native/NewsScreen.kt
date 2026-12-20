@@ -72,8 +72,9 @@ private fun directVideo(url: String): Boolean {
 }
 
 @Composable
-private fun NewsVideoDialog(url: String, onDismiss: () -> Unit) {
+private fun NewsVideoOverlay(url: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val activity = context.findActivity()
     val player = remember(url) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(url))
@@ -84,33 +85,40 @@ private fun NewsVideoDialog(url: String, onDismiss: () -> Unit) {
     DisposableEffect(player) {
         onDispose { player.release() }
     }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = Color.Black,
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.Black,
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        PlayerView(ctx).apply {
-                            this.player = player
-                            useController = true
-                        }
-                    },
-                    update = { view -> view.player = player },
-                )
-                GoodBarButton(
-                    symbol = "✕",
-                    label = "Close video",
-                    onClick = {
-                        player.pause()
-                        onDismiss()
-                    },
-                )
+        Box(Modifier.fillMaxSize()) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        this.player = player
+                        useController = true
+                    }
+                },
+                update = { view -> view.player = player },
+            )
+            if (!GoodPip.inPip) {
+                Row(
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    GoodBarButton(
+                        symbol = "✕",
+                        label = "Close video",
+                        onClick = {
+                            player.pause()
+                            onDismiss()
+                        },
+                    )
+                    GoodBarButton(
+                        symbol = "⧉",
+                        label = "Watch in picture-in-picture",
+                        onClick = { GoodPip.enter(activity, 16, 9) },
+                    )
+                }
             }
         }
     }
@@ -130,6 +138,7 @@ fun NewsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
     var tab by remember { mutableStateOf("gpn") }
     var playing by remember { mutableStateOf<String?>(null) }
 
+    Box(Modifier.fillMaxSize()) {
     GoodScreen(
         topBar = {
             GoodTopBar(
@@ -363,7 +372,8 @@ fun NewsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
         }
     }
 
-    playing?.let { url ->
-        NewsVideoDialog(url = url, onDismiss = { playing = null })
+        playing?.let { url ->
+            NewsVideoOverlay(url = url, onDismiss = { playing = null })
+        }
     }
 }

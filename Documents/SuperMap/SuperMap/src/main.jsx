@@ -8,6 +8,7 @@ import { installNativeGeolocation } from './lib/nativeGeolocation.js'
 import { installBackupBridge } from './lib/backupBridge.js'
 import { preloadCrimeCache } from './lib/crimeCache.js'
 import NativeRouteBridge from './lib/nativeRouteBridge.jsx'
+import NativeShortcuts from './lib/nativeShortcuts.jsx'
 import 'xp.css/dist/XP.css'
 // Base and legacy sheets first, XP last: the shell must win the cascade.
 import './index.css'
@@ -60,6 +61,7 @@ createRoot(document.getElementById('root')).render(
       <BrowserRouter>
         <AccountsProvider>
           <NativeRouteBridge />
+          <NativeShortcuts />
           <App />
           {/* Inside the router: the accounts overlay and the messenger use router hooks. */}
           <AccountsOverlay />

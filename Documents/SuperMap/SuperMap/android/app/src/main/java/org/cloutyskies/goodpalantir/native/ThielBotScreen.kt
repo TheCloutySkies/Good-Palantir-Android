@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -155,6 +156,7 @@ private fun ThielBotBubble(turn: ThielBotTurn) {
 @Composable
 fun ThielBotScreen(onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var draft by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val starter = listOf(
@@ -169,10 +171,13 @@ fun ThielBotScreen(onClose: () -> Unit) {
         ThielBotUi.turns.add(ThielBotTurn(mine = true, text = question))
         ThielBotUi.pending = true
         ThielBotUi.phase = "Reading the records…"
+        // A Live Updates progress card follows the question while the desk thinks.
+        GoodLiveUpdates.start(context, GoodNotifications.ID_THIELBOT, "ThielBot is reading the records", question.take(90))
         scope.launch {
             try {
                 val (answer, cites) = withContext(Dispatchers.IO) { askThielBotSync(question) }
                 ThielBotUi.turns.add(ThielBotTurn(mine = false, text = answer, citations = cites))
+                GoodLiveUpdates.finish(context, GoodNotifications.ID_THIELBOT, "ThielBot answered", answer.take(160), "/thielbot")
             } catch (_: Exception) {
                 ThielBotUi.turns.add(
                     ThielBotTurn(
@@ -181,6 +186,7 @@ fun ThielBotScreen(onClose: () -> Unit) {
                         failed = true,
                     ),
                 )
+                GoodLiveUpdates.finish(context, GoodNotifications.ID_THIELBOT, "ThielBot", "The desk did not answer. Tap to try again.", "/thielbot")
             } finally {
                 ThielBotUi.pending = false
                 ThielBotUi.phase = ""
