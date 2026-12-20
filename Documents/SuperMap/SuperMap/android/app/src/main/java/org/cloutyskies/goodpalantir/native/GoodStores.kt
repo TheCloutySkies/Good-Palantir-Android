@@ -33,5 +33,6 @@ object AccountStore { var raw by mutableStateOf(JSONObject()) }
 object MessengerStore { var raw by mutableStateOf(JSONObject()) }
 object CrimeStore { var raw by mutableStateOf(JSONObject()) }
 object BulletinStore { var raw by mutableStateOf(JSONObject()) }
-object MapsStore { var raw by mutableStateOf(JSONObject()) }
+object MapsStore { var data by mutableStateOf(MapsData()) }
 object BatmanStore { var raw by mutableStateOf(JSONObject()) }
+object ForensicsStore { var raw by mutableStateOf(JSONObject()) }

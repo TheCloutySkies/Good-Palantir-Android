@@ -343,7 +343,7 @@ export default function MobileBatmanNative() {
         await push(withNotice({ cases: casesNow(), openCaseId: caseDoc.id }))
         return
       }
-      if (type === 'addEdge') {
+      if (type === 'addEdge' || EDGE_TYPES.some((entry) => entry.id === type)) {
         const from = String(action.from || '')
         const to = String(action.to || '')
         if (!nodes.some((node) => node.id === from) || !nodes.some((node) => node.id === to) || from === to) {
@@ -354,7 +354,8 @@ export default function MobileBatmanNative() {
           await pushNotice(`A case holds ${CASE_LIMITS.edges} links.`, 'error')
           return
         }
-        const edgeType = EDGE_TYPES.some((entry) => entry.id === action.type) ? action.type : 'related'
+        const wanted = String(action.edgeType ?? action.type ?? '')
+        const edgeType = EDGE_TYPES.some((entry) => entry.id === wanted) ? wanted : 'related'
         if (edges.some((edge) => edge.from === from && edge.to === to && edge.type === edgeType)) {
           await push(withNotice({}, 'That link already exists.'))
           return

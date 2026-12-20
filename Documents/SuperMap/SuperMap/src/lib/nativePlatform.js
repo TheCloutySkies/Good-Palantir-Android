@@ -60,6 +60,10 @@ const ANDROID_NATIVE_SCREENS = new Set([
   'crime',
   'messenger',
   'thielbot',
+  'maps',
+  'bulletin',
+  'batman',
+  'forensics',
 ])
 
 export function usesNativeScreen(name) {

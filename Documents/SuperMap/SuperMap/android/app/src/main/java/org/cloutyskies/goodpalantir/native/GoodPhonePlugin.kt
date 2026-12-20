@@ -504,14 +504,143 @@ class GoodPhonePlugin : Plugin() {
         call.resolve()
     }
 
+    @PluginMethod
+    fun presentMaps(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject
+        NativeScreenHost.runOnUi {
+            MapsStore.data = parseMapsData(raw)
+            NativeScreenHost.present(
+                key = "maps",
+                overlay = false,
+                onBack = { closeMaps() },
+            ) {
+                MapsScreen(
+                    onAction = { action -> GoodPhoneEvents.send("mapsAction", action) },
+                    onClose = { closeMaps() },
+                )
+            }
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun updateMaps(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject
+        if (raw != null) NativeScreenHost.runOnUi { MapsStore.data = parseMapsData(raw) }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun updateMapsWebcams(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject
+        if (raw != null) NativeScreenHost.runOnUi { MapsStore.data = applyMapsWebcams(MapsStore.data, raw) }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun updateMapsAircraft(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject
+        if (raw != null) NativeScreenHost.runOnUi { MapsStore.data = applyMapsAircraft(MapsStore.data, raw) }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun dismissMaps(call: PluginCall) {
+        NativeScreenHost.dismiss("maps")
+        call.resolve()
+    }
+
+    private fun closeMaps() {
+        GoodPhoneEvents.send("mapsAction", JSONObject().put("type", "close"))
+        NativeScreenHost.dismiss("maps")
+    }
+
     // The remaining methods are registered now so JS host components written
     // for the later phases can call them safely while their Compose screens
     // are still on the web fallback.
-    @PluginMethod fun presentBulletin(call: PluginCall) { call.resolve() }
-    @PluginMethod fun updateMaps(call: PluginCall) { call.resolve() }
-    @PluginMethod fun dismissMaps(call: PluginCall) { call.resolve() }
-    @PluginMethod fun presentForensics(call: PluginCall) { call.resolve() }
-    @PluginMethod fun dismissForensics(call: PluginCall) { call.resolve() }
+    @PluginMethod
+    fun presentBulletin(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject ?: JSONObject()
+        NativeScreenHost.runOnUi {
+            BulletinStore.raw = raw
+            NativeScreenHost.present(
+                key = "bulletin",
+                overlay = false,
+                onBack = { backBulletin() },
+            ) {
+                BulletinScreen(
+                    onAction = { action -> GoodPhoneEvents.send("bulletinAction", action) },
+                    onClose = { closeBulletin() },
+                )
+            }
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun updateBulletin(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject
+        if (raw != null) NativeScreenHost.runOnUi { BulletinStore.raw = raw }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun dismissBulletin(call: PluginCall) {
+        NativeScreenHost.dismiss("bulletin")
+        call.resolve()
+    }
+
+    private fun closeBulletin() {
+        GoodPhoneEvents.send("bulletinAction", JSONObject().put("type", "close"))
+        NativeScreenHost.dismiss("bulletin")
+    }
+
+    private fun backBulletin() {
+        val raw = BulletinStore.raw
+        when {
+            raw.obj("profile") != null ->
+                GoodPhoneEvents.send("bulletinAction", JSONObject().put("type", "closeProfile"))
+            jsonText(raw, "bulletinId").isNotBlank() ->
+                GoodPhoneEvents.send("bulletinAction", JSONObject().put("type", "openBulletin").put("bulletinId", ""))
+            jsonText(raw, "threadId").isNotBlank() ->
+                GoodPhoneEvents.send("bulletinAction", JSONObject().put("type", "selectThread").put("threadId", ""))
+            jsonText(raw, "albumId").isNotBlank() ->
+                GoodPhoneEvents.send("bulletinAction", JSONObject().put("type", "openAlbum").put("albumId", ""))
+            jsonText(raw, "boardId").isNotBlank() ->
+                GoodPhoneEvents.send("bulletinAction", JSONObject().put("type", "selectBoard").put("boardId", ""))
+            else -> closeBulletin()
+        }
+    }
+
+    @PluginMethod
+    fun presentForensics(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject ?: JSONObject()
+        NativeScreenHost.runOnUi {
+            ForensicsStore.raw = raw
+            NativeScreenHost.present(
+                key = "forensics",
+                overlay = false,
+                onBack = { closeForensics() },
+            ) {
+                ForensicsScreen(
+                    onAction = { action -> GoodPhoneEvents.send("forensicsAction", action) },
+                    onClose = { closeForensics() },
+                )
+            }
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun dismissForensics(call: PluginCall) {
+        NativeScreenHost.dismiss("forensics")
+        call.resolve()
+    }
+
+    private fun closeForensics() {
+        GoodPhoneEvents.send("forensicsAction", JSONObject().put("type", "close"))
+        NativeScreenHost.dismiss("forensics")
+    }
     @PluginMethod fun getOfflineState(call: PluginCall) {
         call.resolve(JSObject().put("areas", JSONArray()).put("alertsEnabled", false))
     }
