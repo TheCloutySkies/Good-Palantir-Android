@@ -1,6 +1,7 @@
 # Keep this repository scoped to the SuperMap project directory.
 *
 !.gitignore
+!README.md
 !.github/
 !.github/**
 !Documents/
