@@ -25,14 +25,19 @@ builds the APK on GitHub's runner and attaches it to a GitHub Release.
   `GoodPhonePlugin.swift`; `Mobile*Native.jsx` remains the payload/action
   contract.
 - Native Compose screens already enabled for Android: **Home**, **Tools and
-  Resources**, **Handover** and **Search**. The Home screen keeps the theme,
-  accent, text size and layout prefs (`GoodPrefs.kt`) in step with the web
-  shell. Android's hardware Back closes the Compose screen first and minimizes
+  Resources**, **Handover**, **Search**, **News**, **Crime**, **Account/Settings**,
+  **Messenger** and **ThielBot**. The native UI uses Material 3 / Material You
+  dynamic color with a branded fallback, standard Material 3 controls and the
+  existing custom bottom tabs / All Screens sheet. The theme, accent, text size
+  and layout prefs (`GoodPrefs.kt`) stay in step with the web shell. Vault
+  unlock uses BiometricPrompt with the passcode fallback; News videos use
+  Media3 ExoPlayer with browser fallback; ThielBot calls the Render API from
+  Kotlin. Android's hardware Back closes the Compose screen first and minimizes
   from Home.
 - The remaining routes still use the web phone shell until their Compose
-  phases land: Maps/Print, News, Crime, Bulletin, Account/Settings, Messenger,
-  ThielBot, Batman Mode, Forensics, first-run customization, offline areas and
-  background refresh. Native Capacitor plugins still do the phone-level work
+  phases land: Maps/Print, Bulletin/Social, Batman Mode, Forensics, first-run
+  customization, offline areas and background refresh, backup/restore and
+  Custom Tabs/shortcuts. Native Capacitor plugins still do the phone-level work
   (geolocation, browser, share sheet, filesystem saves, status bar, haptics
   and app lifecycle).
 - Maps on Android use the web MapLibre views: the touch-first Community map,
@@ -52,11 +57,11 @@ builds the APK on GitHub's runner and attaches it to a GitHub Release.
 - `android/app/src/main/res` carries the Good Palantir launcher icon, adaptive
   icon and splash screens generated from the iOS icon.
 
-What still uses the web phone shell on Android: Maps/Print, News, Crime,
-Bulletin, Account/Settings, Messenger, ThielBot, Batman Mode, Forensics,
-first-run customization, offline areas/background refresh, and Siri/Spotlight
-equivalents. Those are the next Compose phases; the APK remains usable in the
-meantime because each unported route keeps its web fallback.
+What still uses the web phone shell on Android: Maps/Print, Bulletin/Social,
+Batman Mode, Forensics, first-run customization, offline areas/background
+refresh, backup/restore, and Siri/Spotlight equivalents. Those are the next
+Compose phases; the APK remains usable in the meantime because each unported
+route keeps its web fallback.
 
 ## Put an APK on GitHub Releases
 

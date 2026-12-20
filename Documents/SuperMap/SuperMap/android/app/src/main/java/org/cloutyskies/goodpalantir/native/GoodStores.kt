@@ -3,6 +3,7 @@ package org.cloutyskies.goodpalantir.native
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.json.JSONObject
 
 object HomeStore {
     var data by mutableStateOf(HomeData())
@@ -26,10 +27,11 @@ object SearchStore {
     var state by mutableStateOf("idle")
 }
 
-object MessengerStore {
-    var data by mutableStateOf(MessengerData())
-}
-
-object AccountStore {
-    var data by mutableStateOf(AccountData())
-}
+/** Raw JSON snapshot stores for the M3 screens that mirror their JS host payloads. */
+object NewsStore { var raw by mutableStateOf(JSONObject()) }
+object AccountStore { var raw by mutableStateOf(JSONObject()) }
+object MessengerStore { var raw by mutableStateOf(JSONObject()) }
+object CrimeStore { var raw by mutableStateOf(JSONObject()) }
+object BulletinStore { var raw by mutableStateOf(JSONObject()) }
+object MapsStore { var raw by mutableStateOf(JSONObject()) }
+object BatmanStore { var raw by mutableStateOf(JSONObject()) }

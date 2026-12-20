@@ -38,7 +38,7 @@ import {
   where,
 } from 'firebase/firestore'
 import { firebaseReady, getAccountsFirebase } from './firebaseClient'
-import { isAndroidNativeApp, isIosNativeApp, isNativeApp } from '../../lib/nativePlatform'
+import { isAndroidNativeApp, isNativeApp, usesNativeScreen } from '../../lib/nativePlatform'
 import { readVaultLock, setVaultUnlocked } from './vaultLock'
 import { accountHandle, accountNumber, personHandle, personNumber } from './accountIdentity'
 import { getModeVisibility, setModeVisibility } from './menuCatalog'
@@ -711,7 +711,7 @@ export function AccountsProvider({ children }) {
    */
   const requestSignIn = useCallback(() => {
     setPendingMessages(true)
-    if (isIosNativeApp()) {
+    if (usesNativeScreen('settings')) {
       setOverlay(null)
       setNativeSettingsOpen(true)
       setNativeSignIn((count) => count + 1)
@@ -740,9 +740,9 @@ export function AccountsProvider({ children }) {
 
   useEffect(() => {
     if (!user || !pendingMessages) return undefined
-    // On the iPhone the Messenger waits for the native Settings screen to close,
+    // On the phone the Messenger waits for the native Settings screen to close,
     // so it never opens on top of the sign-in controls.
-    if (isIosNativeApp() && nativeSettingsOpen) return undefined
+    if (usesNativeScreen('settings') && nativeSettingsOpen) return undefined
     const timer = setTimeout(() => {
       setPendingMessages(false)
       setOverlay(null)

@@ -4,9 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,26 +20,42 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import org.cloutyskies.goodpalantir.R
@@ -53,7 +66,7 @@ fun GoodScreen(
     bottomBar: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().background(GoodStyle.bg)) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -68,6 +81,7 @@ fun GoodScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GoodTopBar(
     title: String,
@@ -75,41 +89,40 @@ fun GoodTopBar(
     leading: @Composable RowScope.() -> Unit = {},
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().background(GoodStyle.panel)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            leading()
-            Column(Modifier.weight(1f)) {
+    TopAppBar(
+        title = {
+            Column {
                 Text(
                     text = title,
-                    color = GoodStyle.ink,
-                    fontSize = goodSp(18f),
-                    fontWeight = FontWeight.Bold,
+                    fontSize = goodSp(19f),
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (subtitle.isNotBlank()) {
                     Text(
                         text = subtitle,
-                        color = GoodStyle.dim,
-                        fontSize = goodSp(11f),
-                        fontWeight = FontWeight.Medium,
+                        fontSize = goodSp(12f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            trailing()
-        }
-        HorizontalDivider(color = GoodStyle.line, thickness = 1.dp)
-    }
+        },
+        navigationIcon = { Row(verticalAlignment = Alignment.CenterVertically, content = leading) },
+        actions = { Row(verticalAlignment = Alignment.CenterVertically, content = trailing) },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+            actionIconContentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    )
 }
 
 @Composable
-fun GoodMark(size: Dp = 30.dp) {
+fun GoodMark(size: Dp = 32.dp) {
     Image(
         painter = painterResource(R.mipmap.ic_launcher_round),
         contentDescription = "Good Palantir",
@@ -126,34 +139,18 @@ fun GoodBarButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = symbol,
-            color = if (enabled) GoodStyle.ink else GoodStyle.dim.copy(alpha = 0.5f),
-            fontSize = goodSp(20f),
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-        )
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp)) {
         if (badge > 0) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 4.dp, end = 2.dp)
-                    .background(GoodStyle.red, CircleShape)
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
-            ) {
-                Text(
-                    text = if (badge > 9) "9+" else badge.toString(),
-                    color = Color.White,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+            BadgedBox(badge = { Badge { Text(if (badge > 9) "9+" else badge.toString()) } }) {
+                Text(symbol, fontSize = goodSp(19f), color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
             }
+        } else {
+            Text(
+                symbol,
+                fontSize = goodSp(19f),
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -161,14 +158,14 @@ fun GoodBarButton(
 @Composable
 fun GoodCard(
     modifier: Modifier = Modifier,
-    padding: Dp = 14.dp,
+    padding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
+    Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = GoodStyle.card,
-        border = BorderStroke(1.dp, GoodStyle.line),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(padding), content = content)
     }
@@ -177,36 +174,43 @@ fun GoodCard(
 @Composable
 fun GoodSectionTitle(title: String, trailing: String? = null, onTrailing: (() -> Unit)? = null) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
-            color = GoodStyle.ink,
+            style = MaterialTheme.typography.titleMedium,
             fontSize = goodSp(16f),
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
         )
         if (!trailing.isNullOrBlank()) {
-            Text(
-                text = trailing,
-                color = GoodStyle.blue,
-                fontSize = goodSp(13f),
-                fontWeight = FontWeight.SemiBold,
-                modifier = if (onTrailing != null) Modifier.clickable(onClick = onTrailing).padding(6.dp) else Modifier,
-            )
+            if (onTrailing != null) {
+                TextButton(onClick = onTrailing) {
+                    Text(trailing, fontSize = goodSp(13f))
+                }
+            } else {
+                Text(trailing, fontSize = goodSp(13f), color = MaterialTheme.colorScheme.primary)
+            }
         }
     }
 }
 
 @Composable
-fun GoodPill(text: String, color: Color = GoodStyle.amber) {
-    Box(
-        modifier = Modifier
-            .background(color.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+fun GoodPill(text: String, color: Color = MaterialTheme.colorScheme.tertiary) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = color.copy(alpha = 0.16f),
     ) {
-        Text(text, color = color, fontSize = goodSp(12f), fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(
+            text = text,
+            color = color,
+            fontSize = goodSp(12f),
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
     }
 }
 
@@ -217,20 +221,14 @@ fun GoodPrimaryButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = modifier
-            .background(if (enabled) GoodStyle.blue else GoodStyle.line, RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center,
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(44.dp),
+        shape = RoundedCornerShape(14.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
     ) {
-        Text(
-            text = text,
-            color = Color.White,
-            fontSize = goodSp(15f),
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-        )
+        Text(text, fontSize = goodSp(15f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -241,49 +239,47 @@ fun GoodSecondaryButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = GoodStyle.card2,
-        border = BorderStroke(1.dp, GoodStyle.line),
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(44.dp),
+        shape = RoundedCornerShape(14.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
     ) {
-        Box(
-            modifier = Modifier.clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(text, color = if (enabled) GoodStyle.ink else GoodStyle.dim, fontSize = goodSp(14f), fontWeight = FontWeight.SemiBold)
-        }
+        Text(text, fontSize = goodSp(14f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 fun GoodDivider() {
-    HorizontalDivider(color = GoodStyle.line, thickness = 1.dp)
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
 }
 
 @Composable
 fun GoodEmptyLine(text: String) {
     Text(
         text = text,
-        color = GoodStyle.dim,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = goodSp(14f),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
     )
 }
 
 @Composable
 fun GoodLoadingBar(label: String, modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         LinearProgressIndicator(
-            modifier = Modifier.width(54.dp).height(6.dp),
-            color = GoodStyle.blue,
-            trackColor = GoodStyle.line,
+            modifier = Modifier.width(56.dp).height(6.dp),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
-        Text(label, color = GoodStyle.dim, fontSize = goodSp(13f), fontWeight = FontWeight.Medium)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = goodSp(13f), fontWeight = FontWeight.Medium)
     }
 }
 
@@ -295,79 +291,48 @@ fun GoodSearchField(
     onValueChange: (String) -> Unit,
     onClear: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(GoodStyle.card2, RoundedCornerShape(14.dp))
-            .border(1.dp, GoodStyle.line, RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("⌕", color = GoodStyle.dim, fontSize = goodSp(18f))
-        Spacer(Modifier.width(8.dp))
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = Modifier.weight(1f).padding(vertical = 10.dp),
-            singleLine = true,
-            textStyle = TextStyle(color = GoodStyle.ink, fontSize = goodSp(15f)),
-            cursorBrush = SolidColor(GoodStyle.blue),
-            decorationBox = { inner ->
-                Box {
-                    if (value.isEmpty()) {
-                        Text(placeholder, color = GoodStyle.dim, fontSize = goodSp(15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    inner()
-                }
-            },
-        )
-        if (value.isNotEmpty() && onClear != null) {
-            Text(
-                text = "✕",
-                color = GoodStyle.dim,
-                fontSize = goodSp(16f),
-                modifier = Modifier.clickable(onClick = onClear).padding(horizontal = 8.dp, vertical = 10.dp),
-            )
-        }
-    }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        placeholder = { Text(placeholder, fontSize = goodSp(15f)) },
+        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+        trailingIcon = if (value.isNotEmpty() && onClear != null) {
+            { IconButton(onClick = onClear) { Icon(Icons.Rounded.Clear, contentDescription = "Clear") } }
+        } else null,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = goodSp(15f)),
+    )
 }
 
 @Composable
 fun GoodTabBar(selectedId: String, onSelect: (GoodTabDefinition) -> Unit) {
     val tabs = GoodPrefs.tabDefinitions()
-    Column(Modifier.fillMaxWidth().background(GoodStyle.panel)) {
-        HorizontalDivider(color = GoodStyle.line, thickness = 1.dp)
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            tabs.forEach { tab ->
-                val on = tab.id == selectedId
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onSelect(tab) }
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
+        tabs.forEach { tab ->
+            val on = tab.id == selectedId
+            NavigationBarItem(
+                selected = on,
+                onClick = { onSelect(tab) },
+                icon = { Text(tab.symbol, fontSize = goodSp(19f), fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) },
+                label = {
                     Text(
-                        text = tab.symbol,
-                        color = if (on) GoodStyle.blue else GoodStyle.dim,
-                        fontSize = goodSp(20f),
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                    )
-                    Text(
-                        text = tab.title,
-                        color = if (on) GoodStyle.blue else GoodStyle.dim,
+                        tab.title,
                         fontSize = goodSp(10f),
-                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-            }
+                },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+                alwaysShowLabel = true,
+            )
         }
     }
 }

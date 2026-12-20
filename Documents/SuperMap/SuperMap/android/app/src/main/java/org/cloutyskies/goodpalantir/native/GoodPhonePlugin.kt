@@ -68,6 +68,43 @@ class GoodPhonePlugin : Plugin() {
         NativeScreenHost.dismiss("search")
     }
 
+    private fun closeNews() {
+        GoodPhoneEvents.send("newsAction", JSONObject().put("type", "close"))
+        NativeScreenHost.dismiss("news")
+    }
+
+    private fun closeSettings() {
+        GoodPhoneEvents.send("accountAction", JSONObject().put("type", "close"))
+        NativeScreenHost.dismiss("settings")
+    }
+
+    private fun closeCrime() {
+        GoodPhoneEvents.send("crimeAction", JSONObject().put("type", "close"))
+        NativeScreenHost.dismiss("crime")
+    }
+
+    private fun closeMessenger() {
+        GoodPhoneEvents.send("messengerAction", JSONObject().put("type", "close"))
+        NativeScreenHost.dismiss("messenger")
+    }
+
+    private fun backMessenger() {
+        if (jsonText(MessengerStore.raw, "activeId").isNotBlank()) {
+            GoodPhoneEvents.send("messengerAction", JSONObject().put("type", "back"))
+        } else {
+            closeMessenger()
+        }
+    }
+
+    private fun closeThielBot() {
+        val returnPath = ThielBotUi.returnPath
+        GoodPhoneEvents.send(
+            "thielbotAction",
+            JSONObject().put("type", "close").put("returnPath", returnPath),
+        )
+        NativeScreenHost.dismiss("thielbot")
+    }
+
     @PluginMethod
     fun presentHome(call: PluginCall) {
         val raw = call.getObject("data") as? JSONObject
@@ -281,33 +318,200 @@ class GoodPhonePlugin : Plugin() {
         call.resolve()
     }
 
+    @PluginMethod
+    fun presentNews(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject ?: JSONObject()
+        NativeScreenHost.runOnUi {
+            NewsStore.raw = raw
+            NativeScreenHost.present(
+                key = "news",
+                overlay = false,
+                onBack = { closeNews() },
+            ) {
+                NewsScreen(
+                    onAction = { action -> GoodPhoneEvents.send("newsAction", action) },
+                    onClose = { closeNews() },
+                )
+            }
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun updateNews(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject
+        if (raw != null) NativeScreenHost.runOnUi { NewsStore.raw = raw }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun dismissNews(call: PluginCall) {
+        NativeScreenHost.dismiss("news")
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun presentSettings(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject ?: JSONObject()
+        NativeScreenHost.runOnUi {
+            AccountStore.raw = raw
+            AccountUi.error = ""
+            AccountUi.message = ""
+            NativeScreenHost.present(
+                key = "settings",
+                overlay = false,
+                onBack = { closeSettings() },
+            ) {
+                AccountScreen(
+                    onAction = { action -> GoodPhoneEvents.send("accountAction", action) },
+                    onClose = { closeSettings() },
+                )
+            }
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun updateSettings(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject
+        if (raw != null) {
+            NativeScreenHost.runOnUi {
+                AccountStore.raw = raw
+                if (!jsonBool(raw, "signedIn", false)) AccountUi.unlockedUid = null
+            }
+        }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun dismissSettings(call: PluginCall) {
+        NativeScreenHost.dismiss("settings")
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun settingsResult(call: PluginCall) {
+        val ok = call.getBoolean("ok") ?: false
+        val error = call.getString("error") ?: ""
+        val message = call.getString("message") ?: ""
+        NativeScreenHost.runOnUi {
+            AccountUi.error = if (ok) "" else error
+            AccountUi.message = if (ok) message else ""
+        }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun presentCrime(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject ?: JSONObject()
+        NativeScreenHost.runOnUi {
+            CrimeStore.raw = raw
+            NativeScreenHost.present(
+                key = "crime",
+                overlay = false,
+                onBack = { closeCrime() },
+            ) {
+                CrimeScreen(
+                    onAction = { action -> GoodPhoneEvents.send("crimeAction", action) },
+                    onClose = { closeCrime() },
+                )
+            }
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun updateCrime(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject
+        if (raw != null) NativeScreenHost.runOnUi { CrimeStore.raw = raw }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun dismissCrime(call: PluginCall) {
+        NativeScreenHost.dismiss("crime")
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun presentMessenger(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject ?: JSONObject()
+        NativeScreenHost.runOnUi {
+            MessengerStore.raw = raw
+            NativeScreenHost.present(
+                key = "messenger",
+                overlay = true,
+                onBack = { backMessenger() },
+            ) {
+                MessengerScreen(
+                    onAction = { action -> GoodPhoneEvents.send("messengerAction", action) },
+                    onClose = { closeMessenger() },
+                )
+            }
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun updateMessenger(call: PluginCall) {
+        val raw = call.getObject("data") as? JSONObject
+        if (raw != null) NativeScreenHost.runOnUi { MessengerStore.raw = raw }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun dismissMessenger(call: PluginCall) {
+        NativeScreenHost.dismiss("messenger")
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun presentThielBot(call: PluginCall) {
+        val apiBase = call.getString("apiBase") ?: "https://supermap-api.onrender.com"
+        val returnPath = call.getString("returnPath") ?: ""
+        val initialQuestion = call.getString("initialQuestion") ?: ""
+        val client = call.getObject("client") as? JSONObject
+        NativeScreenHost.runOnUi {
+            ThielBotUi.apiBase = apiBase
+            ThielBotUi.client = client
+            ThielBotUi.returnPath = returnPath
+            ThielBotUi.initialQuestion = initialQuestion
+            ThielBotUi.pending = false
+            ThielBotUi.error = ""
+            ThielBotUi.phase = ""
+            if (ThielBotUi.turns.isNotEmpty() && initialQuestion.isBlank()) ThielBotUi.turns.clear()
+            NativeScreenHost.present(
+                key = "thielbot",
+                overlay = true,
+                onBack = { closeThielBot() },
+            ) {
+                ThielBotScreen(onClose = { closeThielBot() })
+            }
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun dismissThielBot(call: PluginCall) {
+        NativeScreenHost.dismiss("thielbot")
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun updateThielBotContext(call: PluginCall) {
+        val client = call.getObject("client") as? JSONObject
+        if (client != null) NativeScreenHost.runOnUi { ThielBotUi.client = client }
+        call.resolve()
+    }
+
     // The remaining methods are registered now so JS host components written
     // for the later phases can call them safely while their Compose screens
     // are still on the web fallback.
-    @PluginMethod fun presentThielBot(call: PluginCall) { call.resolve() }
-    @PluginMethod fun dismissThielBot(call: PluginCall) { call.resolve() }
-    @PluginMethod fun updateThielBotContext(call: PluginCall) { call.resolve() }
-    @PluginMethod fun presentSettings(call: PluginCall) { call.resolve() }
-    @PluginMethod fun updateSettings(call: PluginCall) { call.resolve() }
-    @PluginMethod fun dismissSettings(call: PluginCall) { call.resolve() }
-    @PluginMethod fun settingsResult(call: PluginCall) { call.resolve() }
-    @PluginMethod fun presentNews(call: PluginCall) { call.resolve() }
-    @PluginMethod fun updateNews(call: PluginCall) { call.resolve() }
-    @PluginMethod fun dismissNews(call: PluginCall) { call.resolve() }
     @PluginMethod fun presentBulletin(call: PluginCall) { call.resolve() }
-    @PluginMethod fun updateBulletin(call: PluginCall) { call.resolve() }
-    @PluginMethod fun dismissBulletin(call: PluginCall) { call.resolve() }
-    @PluginMethod fun presentCrime(call: PluginCall) { call.resolve() }
-    @PluginMethod fun updateCrime(call: PluginCall) { call.resolve() }
-    @PluginMethod fun dismissCrime(call: PluginCall) { call.resolve() }
-    @PluginMethod fun presentMaps(call: PluginCall) { call.resolve() }
     @PluginMethod fun updateMaps(call: PluginCall) { call.resolve() }
     @PluginMethod fun dismissMaps(call: PluginCall) { call.resolve() }
     @PluginMethod fun presentForensics(call: PluginCall) { call.resolve() }
     @PluginMethod fun dismissForensics(call: PluginCall) { call.resolve() }
-    @PluginMethod fun presentMessenger(call: PluginCall) { call.resolve() }
-    @PluginMethod fun updateMessenger(call: PluginCall) { call.resolve() }
-    @PluginMethod fun dismissMessenger(call: PluginCall) { call.resolve() }
     @PluginMethod fun getOfflineState(call: PluginCall) {
         call.resolve(JSObject().put("areas", JSONArray()).put("alertsEnabled", false))
     }

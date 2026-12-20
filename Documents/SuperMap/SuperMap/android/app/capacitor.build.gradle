@@ -8,7 +8,9 @@ android {
 }
 
 dependencies {
+    implementation project(':capacitor-firebase-app-check')
     implementation project(':capacitor-firebase-authentication')
+    implementation project(':capacitor-firebase-messaging')
     implementation project(':capacitor-app')
     implementation project(':capacitor-browser')
     implementation project(':capacitor-filesystem')

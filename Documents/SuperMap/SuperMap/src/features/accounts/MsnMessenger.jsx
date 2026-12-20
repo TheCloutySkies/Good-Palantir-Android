@@ -39,7 +39,7 @@ import {
 import { raiseError } from '../../lib/xpErrors'
 import { decryptForUser } from '../social/e2eeClient'
 import { notifyPushInBackground } from '../../lib/push'
-import { isIosNativeApp } from '../../lib/nativePlatform'
+import { usesNativeScreen } from '../../lib/nativePlatform'
 import { subscribeStorageBudget } from '../../lib/storageBudget'
 import MobileMessengerNative from '../../mobile/MobileMessengerNative'
 import './msn.css'
@@ -2058,6 +2058,6 @@ export default function MsnMessenger() {
 export function MessengerOverlay() {
   const { messengerOpen } = useSuperMapAccount()
   if (!messengerOpen) return null
-  // The iPhone wrapper has its own native Messenger; Android and the browser keep MSN.
-  return isIosNativeApp() ? <MobileMessengerNative /> : <MsnMessenger />
+  // The native Messenger overlays the phone shell once that Compose screen is enabled.
+  return usesNativeScreen('messenger') ? <MobileMessengerNative /> : <MsnMessenger />
 }

@@ -12,7 +12,7 @@ import { readHomeSnapshot, HOME_STATE, getApiBase } from '../lib/homeBootstrap'
 import { getHomeState, refreshHomeNow, startHomePolling, subscribeHome } from '../lib/homeStore'
 import { localCases } from '../features/batman/caseStore'
 import { useSuperMapAccount } from '../features/accounts/SuperMapAccounts'
-import { isAndroidNativeApp, isNativeApp } from '../lib/nativePlatform'
+import { isNativeApp } from '../lib/nativePlatform'
 import { setMobileTheme } from '../lib/mobileTheme'
 import { useThielBotClient } from '../lib/thielbotClient'
 import MobileHome from './MobileHome'
@@ -204,18 +204,8 @@ export default function MobileHomeNative() {
       }
       if (type === 'messages') {
         // Signed out, openMessages sends the visitor to the native Settings
-        // sign-in; the pending Messenger opens when Settings closes.
-        if (isAndroidNativeApp()) {
-          // Android's Messenger and Settings are still the web phone pages for
-          // now, so put the native Home away before opening their overlays.
-          GoodPhone.dismissHome().catch(() => {})
-          if (!user) {
-            navigate('/settings')
-            return
-          }
-          openMessages()
-          return
-        }
+        // sign-in; the pending Messenger opens when Settings closes. Signed
+        // in, the native Messenger overlay opens above the Home screen.
         openMessages()
         return
       }
@@ -224,12 +214,6 @@ export default function MobileHomeNative() {
         return
       }
       if (type === 'thielbot') {
-        if (isAndroidNativeApp()) {
-          // ThielBot's Compose screen lands in a later phase; open its web
-          // route through the same navigation so the host unmounts cleanly.
-          navigate('/thielbot')
-          return
-        }
         GoodPhone.presentThielBot({ apiBase: getApiBase(), client: clientRef.current }).catch(() => {})
         return
       }
