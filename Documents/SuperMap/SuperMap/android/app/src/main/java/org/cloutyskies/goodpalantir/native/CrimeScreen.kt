@@ -352,9 +352,16 @@ private fun ColumnScope.CrimeMap(raw: JSONObject) {
         item(key = "map-summary") {
             GoodCard {
                 Text("Crime map", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth().height(320.dp),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    CrimeMapView(polygons = polygons, metros = metros, modifier = Modifier.fillMaxWidth())
+                }
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    "${polygons.size} state shapes · ${metros.size} metro markers ready for the MapLibre layer.",
+                    "${polygons.size} state shapes · ${metros.size} metro markers on the MapLibre layer.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = goodSp(13f),
                 )

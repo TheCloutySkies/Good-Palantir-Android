@@ -875,6 +875,9 @@ private fun BoxScope.MapSelectionSheet(
                             GoodPrimaryButton("Open stream", Modifier.weight(1f)) { openExternal(context, webcam.url) }
                         }
                     }
+                    GoodSecondaryButton("Watch in picture-in-picture", Modifier.fillMaxWidth()) {
+                        GoodPip.enter(context.findActivity(), 16, 9)
+                    }
                 }
                 "hazard" -> data.hazards.firstOrNull { it.id == pick.id }?.let { hazard ->
                     Text(hazard.title, fontWeight = FontWeight.SemiBold, fontSize = goodSp(15f))
