@@ -240,6 +240,22 @@ Checked on the Pixel emulator with the debug build (`dd2b535`):
   video opened in the in-app browser with a **Done** header; Broadcasts lists
   Al Jazeera English, France 24 English, DW News, BBC News, CGTN Live, WION
   and NDTV 24x7 with Watch live; X / OSINT lists the OSINT accounts.
+- **Batman Mode:** starting from All screens, the empty screen shows Cases,
+  Records and Saved, New case, Ask ThielBot, Search records, Web search and
+  Reports. Creating a case opens the workspace with Add evidence, Ask
+  ThielBot, the five tabs and a menu. Each tab renders: Evidence (empty
+  prompt), Links ("Add at least two items before linking them."), Timeline
+  ("None of these items carry a date."), Analysis (ThielBot question and Ask
+  ThielBot, gated on two items) and Report (Report body, Save report, Share
+  report). The menu shows Edit case, Share read-only link and Delete case;
+  Delete asks to confirm and removes the case. The test case was deleted after
+  the check.
+- **Crime Data:** the National tab shows the snapshot figures and trends. In
+  Cities, typing `Austin` lists Austin, Texas (Population 984,613, 466.9
+  violent, Murder 6.6, Property 3,242) and the other Austin matches; tapping
+  Austin, Texas opens its detail dialog with the rates and Close. In
+  Offenders, the location button reads "Looking within 25 miles of you.",
+  returns "3 results" with Registered offender rows and moves the map.
 - **Earlier build:** PPN screen, in-app browser, News screen, Crime map and
   Offenders map were checked on earlier builds of the same debug APK.
 
@@ -247,9 +263,5 @@ Visual issue found, not fixed (visual changes wait for your OK): the News tab
 row clips its labels. `Good Palantir News` shows as `Good` and `X / OSINT`
 shows as `X /`.
 
-Not checked yet:
-
-- Batman Mode tabs and its header menu on the new workspace.
-- Crime city card details and the offender location button.
-- The app showed a white screen once right after the debug reinstall until it
-  was closed and opened again. Watch for it on v0.4.
+Open note: the app showed a white screen once right after the debug reinstall
+until it was closed and opened again. Watch for it on v0.4.
