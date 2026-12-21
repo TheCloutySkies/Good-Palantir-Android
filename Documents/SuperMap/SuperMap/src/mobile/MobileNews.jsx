@@ -1,5 +1,5 @@
 /**
- * GPN on a phone: the same 2004 news page the desktop shows, in one column.
+ * Good Palantir News on a phone: the same 2004 news page the desktop shows, in one column.
  * It reads the same two endpoints and the same snapshot, then hands the
  * finished list to GpnNewsPage, whose narrow rule makes it one column.
  */
@@ -48,7 +48,7 @@ function toStories(data) {
     _key: String(row.link || row.url || row.id || `${row.source}-${index}`),
     image: isImage(row.image) ? row.image : isImage(row.thumbnail) ? row.thumbnail : '',
     category: String(row.category || 'general').toLowerCase(),
-    source: String(row.source || 'GPN').trim(),
+    source: String(row.source || 'Good Palantir News').trim(),
   }))
 }
 
@@ -98,7 +98,7 @@ export default function MobileNews() {
   const sources = useMemo(() => {
     const seen = new Map()
     for (const row of items) {
-      const name = String(row.source || 'GPN').trim()
+      const name = String(row.source || 'Good Palantir News').trim()
       if (!name) continue
       const key = name.toLowerCase()
       if (!seen.has(key)) seen.set(key, { key, label: name })

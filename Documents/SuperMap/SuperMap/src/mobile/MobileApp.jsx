@@ -53,7 +53,7 @@ const BroadcastsBench = lazy(() => import('../components/BroadcastsView'))
 const MobileMaps = lazy(() => import('./MobileMaps'))
 
 const NEWS_VIEWS = [
-  { view: 'news-feeds', label: 'GPN', path: '/news' },
+  { view: 'news-feeds', label: 'Good Palantir News', path: '/news' },
   { view: 'recent-videos', label: 'Videos', path: '/news/videos' },
   { view: 'osint-x', label: 'X / OSINT', path: '/news/x' },
   { view: 'broadcasts', label: 'Broadcasts', path: '/news/broadcasts' },
@@ -227,7 +227,7 @@ export default function MobileApp() {
       'flock-map': 'Flock cameras',
       'live-webcams': 'Live webcams',
       'print-map': 'Print map',
-      'news-feeds': 'GPN',
+      'news-feeds': 'Good Palantir News',
       'recent-videos': 'Recent videos',
       'osint-x': 'X / OSINT',
       broadcasts: 'Broadcasts',

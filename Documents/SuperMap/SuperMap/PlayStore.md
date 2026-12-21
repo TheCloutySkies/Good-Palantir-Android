@@ -26,13 +26,17 @@ builds the APK on GitHub's runner and attaches it to a GitHub Release.
   contract.
 - Native Compose screens enabled for Android: **Home**, **Tools and
   Resources**, **Handover**, **Search**, **News**, **Crime**, **Account/Settings**,
-  **Messenger**, **ThielBot**, **Maps** and **Bulletin/Social**. Maps draws on
-  MapLibre Android with the keyless Dark Gray, OpenStreetMap, Hybrid and Topo
-  raster basemaps, community pins, Flock cameras, live webcams, earthquake
-  hazards, aircraft, place search, saved areas and the Print sheet (PDF through
-  `PdfDocument`, shared or saved with SAF). Bulletin/Social covers the feed,
-  bulletins and comments, groups and threads, albums with photo uploads, pals,
-  profile editing and statuses. The native UI uses Material 3 / Material You
+  **Messenger**, **ThielBot**, **Maps**, **PPN** and **Forensics**. Maps draws
+  on MapLibre Android with the keyless Dark Gray, OpenStreetMap, Hybrid and
+  Topo raster basemaps, community pins, Flock cameras with cluster counts and
+  direction cones, live webcams, earthquake hazards, aircraft, place search,
+  saved areas, Center on me and the Print sheet (PDF through `PdfDocument`,
+  shared or saved with SAF). PPN covers the feed, bulletins and comments,
+  groups and threads, albums with photo uploads, pals, profile editing and
+  statuses. News has search and topic filters, in-app video playback and in-app
+  browser links; the in-app browser refuses third-party cookies, answers cookie
+  banners with reject or necessary-only, blocks common ad and tracker hosts and
+  uses Safe Browsing. The native UI uses Material 3 / Material You
   dynamic color with a branded fallback, standard Material 3 controls and the
   existing custom bottom tabs / All Screens sheet. The theme, accent, text size
   and layout prefs (`GoodPrefs.kt`) stay in step with the web shell. Vault
@@ -40,13 +44,13 @@ builds the APK on GitHub's runner and attaches it to a GitHub Release.
   Media3 ExoPlayer with browser fallback; ThielBot calls the Render API from
   Kotlin. Android's hardware Back closes the Compose screen first and minimizes
   from Home.
-- Batman Mode and Forensics currently open the shared web views (`BatmanView`
-  and `MediaForensics`) from `MobileApp.jsx`. The native building blocks stay
-  in the tree and compile: `BatmanScreen.kt`/`BatmanMap.kt` (cases, workspace,
-  links, ThielBot analysis, reports, MapLibre case map) and
-  `ForensicsScreen.kt` with `ImageLab.kt`/`AudioBench.kt`/`AudioDsp.kt` (image
-  lab, audio waveform, spectrogram, playback, levels, PNG/CSV exports and
-  image report PDF).
+- Batman Mode and Forensics are native Compose screens.
+  `BatmanScreen.kt`/`BatmanMap.kt` cover cases, the iOS-style workspace
+  (Evidence, Links, Timeline, Analysis, Report), links, ThielBot analysis,
+  reports and the MapLibre case map. `ForensicsScreen.kt` with
+  `ImageLab.kt`/`AudioBench.kt`/`AudioDsp.kt` covers the image lab, audio
+  waveform, spectrogram, playback, levels, PNG/CSV exports and image report
+  PDF.
 - First-run setup: the six-step `GoodCustomizeFlow` (welcome, look, tabs,
   dashboard cards, area with the notification permission, ready) shows on
   first launch, and Settings → Privacy → Replay customization brings it back.
@@ -60,8 +64,9 @@ builds the APK on GitHub's runner and attaches it to a GitHub Release.
 - Backup and restore: Settings → Offline exports the look, layout, bottom
   tabs, cards and offline areas to a JSON file through the Storage Access
   Framework, imports it back and shares a copy.
-- Browser and shortcuts: external links open in Chrome Custom Tabs, the five
-  quick actions (Threat Summary, ThielBot, Flock Cameras, Print Map, Messages)
+- Browser and shortcuts: external links open in the in-app browser
+  (`GoodBrowserScreen.kt`) with the Share and Open in browser buttons as the way
+  out, the five quick actions (Threat Summary, ThielBot, Flock Cameras, Print Map, Messages)
   are static shortcuts in `res/xml/shortcuts.xml`, recent Batman cases are
   dynamic shortcuts, and `goodpalantir://open?path=...` deep links route to the
   matching screen. Notifications, widgets and Quick Settings tiles use the same
@@ -79,8 +84,8 @@ builds the APK on GitHub's runner and attaches it to a GitHub Release.
   webcam sheet, and two-pane Messenger on tablets and foldables with keyboard
   shortcuts (Ctrl+K, M, N, T, B, S and Esc).
 - `/news/videos`, `/news/x`, `/news/broadcasts`, `/search` and `/handover` have
-  phone-screen routes; the Maps and News sub-tabs are reachable from the chips
-  under the phone header.
+  phone-screen routes; the Maps and News sub-tabs are reachable from the native
+  tab bars.
 - `@capacitor-firebase/authentication` signs in with Google on Android when
   `google-services.json` is packaged. Without it, `GoodPalantirApp.java`
   initializes the default Firebase app from public project values, so email,
@@ -90,10 +95,9 @@ builds the APK on GitHub's runner and attaches it to a GitHub Release.
   icon and splash screens generated from the iOS icon, plus the notification
   icon, the shortcut and widget definitions and the Quick Settings tiles.
 
-What still uses the web phone shell on Android: Batman Mode and Forensics (the
-shared web views), Batman Mode's former native host and Siri/Spotlight
-equivalents. The remaining routes above have native Compose screens; anything
-not in the set keeps its web fallback.
+What still uses the web phone shell on Android: Alerts and Profile. All other
+routes above have native Compose screens; anything not in the set keeps its web
+fallback.
 
 ## Put an APK on GitHub Releases
 

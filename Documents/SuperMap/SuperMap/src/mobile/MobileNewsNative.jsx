@@ -1,7 +1,7 @@
 /**
  * Hosts the native SwiftUI News page on the iPhone wrapper.
  *
- * GPN, videos, X posts and broadcasts come from the same endpoints the web
+ * Good Palantir News, videos, X posts and broadcasts come from the same endpoints the web
  * feeds use. The phone draws them natively; this only hands over the lists and
  * runs refresh and tab actions.
  */
@@ -53,7 +53,7 @@ function toStories(data) {
     _key: String(row.link || row.url || row.id || `${row.source}-${index}`),
     image: isImage(row.image) ? row.image : isImage(row.thumbnail) ? row.thumbnail : '',
     category: String(row.category || 'general').toLowerCase(),
-    source: String(row.source || 'GPN').trim(),
+    source: String(row.source || 'Good Palantir News').trim(),
   }))
 }
 
@@ -61,7 +61,7 @@ function plainStory(row, index) {
   return {
     id: String(row._key || row.id || row.link || `story-${index}`),
     title: String(row.title || 'Untitled'),
-    source: String(row.source || 'GPN'),
+    source: String(row.source || 'Good Palantir News'),
     url: String(row.link || row.url || ''),
     summary: String(row.contentSnippet || row.description || row.summary || '').slice(0, 420),
     image: String(row.image || ''),

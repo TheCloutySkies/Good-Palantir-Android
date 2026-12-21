@@ -3,6 +3,12 @@ package org.cloutyskies.goodpalantir.native
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,16 +16,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
@@ -47,10 +54,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -62,7 +71,31 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.delay
 import org.cloutyskies.goodpalantir.R
+
+
+/**
+ * Fades and lifts one block into place, a beat later for each index. Used on
+ * the first cards of a page so a screen arrives instead of just appearing.
+ */
+@Composable
+fun GoodStagger(index: Int = 0, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        val wait = index.coerceIn(0, 8) * 45L
+        if (wait > 0) delay(wait)
+        progress.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+    }
+    Box(
+        modifier = modifier.graphicsLayer {
+            alpha = progress.value
+            translationY = (1f - progress.value) * 18.dp.toPx()
+        },
+    ) {
+        content()
+    }
+}
 
 @Composable
 fun GoodScreen(
@@ -74,9 +107,10 @@ fun GoodScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
+                // The insets come from the phone itself: the status bar, the
+                // notch/cutout on tall or centre-hole screens, the gesture bar
+                // and the keyboard. Every screen gets the same bounds.
+                .safeDrawingPadding(),
         ) {
             topBar()
             content()
@@ -86,6 +120,50 @@ fun GoodScreen(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+
+/** Underline tabs, matching GoodSegmentedBar on the iPhone. */
+@Composable
+fun GoodSegmentedBar(
+    items: List<String>,
+    selection: Int,
+    modifier: Modifier = Modifier,
+    onSelect: (Int) -> Unit,
+) {
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            items.forEachIndexed { index, title ->
+                val on = selection == index
+                Column(
+                    modifier = Modifier
+                        .width(IntrinsicSize.Min)
+                        .clickable { onSelect(index) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        title,
+                        fontSize = goodSp(14f),
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (on) GoodStyle.blue else GoodStyle.dim,
+                        maxLines = 1,
+                        modifier = Modifier.padding(vertical = 10.dp),
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(if (on) GoodStyle.blue else Color.Transparent),
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), thickness = 1.dp)
+    }
+}
+
 @Composable
 fun GoodTopBar(
     title: String,
@@ -116,6 +194,9 @@ fun GoodTopBar(
         },
         navigationIcon = { Row(verticalAlignment = Alignment.CenterVertically, content = leading) },
         actions = { Row(verticalAlignment = Alignment.CenterVertically, content = trailing) },
+        // GoodScreen already keeps the top bar inside the safe area, so the bar
+        // does not add the status-bar inset a second time.
+        windowInsets = WindowInsets(0, 0, 0, 0),
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
@@ -330,7 +411,12 @@ fun GoodSearchField(
 @Composable
 fun GoodTabBar(selectedId: String, onSelect: (GoodTabDefinition) -> Unit) {
     val tabs = GoodPrefs.tabDefinitions()
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 0.dp,
+        // GoodScreen already keeps the bottom bar above the gesture bar.
+        windowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
         tabs.forEach { tab ->
             val on = tab.id == selectedId
             NavigationBarItem(
@@ -339,7 +425,7 @@ fun GoodTabBar(selectedId: String, onSelect: (GoodTabDefinition) -> Unit) {
                 icon = { Text(tab.symbol, fontSize = goodSp(19f), fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) },
                 label = {
                     Text(
-                        tab.title,
+                        tab.barTitle,
                         fontSize = goodSp(10f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -363,10 +449,13 @@ fun GoodTabBar(selectedId: String, onSelect: (GoodTabDefinition) -> Unit) {
  * task one swipe away; a device without a Custom Tabs browser falls back to a
  * plain VIEW intent.
  */
-fun openExternal(context: Context, url: String?) {
+fun openExternal(context: Context, url: String?, title: String = "") {
     val target = url?.trim().orEmpty()
     if (target.isEmpty()) return
     if (target.startsWith("http://") || target.startsWith("https://")) {
+        // Every link stays inside Good Palantir: the in-app browser blocks
+        // third-party cookies, asks consent banners to reject and drops ads.
+        if (NativeScreenHost.openBrowser(target, title)) return
         try {
             val customTab = androidx.browser.customtabs.CustomTabsIntent.Builder()
                 .setShowTitle(true)

@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -193,6 +195,12 @@ private fun ColumnScope.MessengerList(raw: JSONObject, onAction: (JSONObject) ->
     val error = jsonText(raw, "error")
     val budget = jsonObject(raw, "budget")
     var search by remember { mutableStateOf("") }
+
+    // The people search runs in the web store; ask it as the query changes.
+    LaunchedEffect(search) {
+        delay(250)
+        onAction(JSONObject().put("type", "searchPeople").put("query", search.trim()))
+    }
 
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),

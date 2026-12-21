@@ -44,17 +44,25 @@ enum class MapsBasemap(val key: String, val title: String) {
 
     /** A style with the keyless raster basemap, plus labels where they apply. */
     fun style(): Style.Builder {
-        val builder = Style.Builder()
-        val baseSet = TileSet("basemap-base", baseTiles).apply { attribution = this@MapsBasemap.attribution }
-        builder.withSource(RasterSource("basemap-base", baseSet, 256))
-        builder.withLayer(RasterLayer("basemap-base-layer", "basemap-base"))
+        val attributionEsc = attribution.replace("\"", "\\\"")
         val labels = labelTiles
-        if (labels != null) {
-            val labelSet = TileSet("basemap-labels", labels).apply { attribution = this@MapsBasemap.attribution }
-            builder.withSource(RasterSource("basemap-labels", labelSet, 256))
-            builder.withLayer(RasterLayer("basemap-labels-layer", "basemap-labels"))
+        val json = buildString {
+            append("{\"version\":8,")
+            // Glyphs let the cluster numbers and place labels draw.
+            append("\"glyphs\":\"https://fonts.openmaptiles.org/{fontstack}/{range}.pbf\",")
+            append("\"sources\":{")
+            append("\"basemap-base\":{\"type\":\"raster\",\"tiles\":[\"$baseTiles\"],\"tileSize\":256,\"attribution\":\"$attributionEsc\"}")
+            if (labels != null) {
+                append(",\"basemap-labels\":{\"type\":\"raster\",\"tiles\":[\"$labels\"],\"tileSize\":256,\"attribution\":\"$attributionEsc\"}")
+            }
+            append("},\"layers\":[")
+            append("{\"id\":\"basemap-base-layer\",\"type\":\"raster\",\"source\":\"basemap-base\"}")
+            if (labels != null) {
+                append(",{\"id\":\"basemap-labels-layer\",\"type\":\"raster\",\"source\":\"basemap-labels\"}")
+            }
+            append("]}")
         }
-        return builder
+        return Style.Builder().fromJson(json)
     }
 
     companion object {

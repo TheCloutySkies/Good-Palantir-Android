@@ -162,6 +162,8 @@ fun ThielBotScreen(onClose: () -> Unit) {
     val starter = listOf(
         "What is in ThielBot's Threat Summary right now?",
         "What changed in the news and on X in the last day?",
+        "What do the latest earthquakes and hazards show?",
+        "Look online for more on the top risk today.",
     )
 
     fun send(raw: String) {
@@ -233,7 +235,7 @@ fun ThielBotScreen(onClose: () -> Unit) {
                         GoodMark(64.dp)
                         Text("Ask ThielBot", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "One assistant across the records, the map, the news and your own vault and cases.",
+                            "Here at Good Palantir Technologies we were able to trap Peter Thiel\u2019s \u201csoul\u201d into our chat bot server so that he could eternally serve the public by analyzing public information to keep YOU informed, not the military industrial complex or it\u2019s many share holders.",
                             fontSize = goodSp(15f),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -30,12 +32,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -636,6 +640,18 @@ private fun BatmanChooseCaseContent(
 }
 
 @Composable
+private fun batmanEdgeColor(type: String): Color = when (type) {
+    "supports" -> GoodStyle.green
+    "contradicts" -> GoodStyle.red
+    "mentions" -> GoodStyle.blue
+    "located-at" -> GoodStyle.amber
+    "part-of" -> GoodStyle.violet
+    "leads-to" -> GoodStyle.blueDeep
+    "same-as" -> GoodStyle.violet
+    else -> GoodStyle.dim
+}
+
+@Composable
 private fun BatmanWorkspaceContent(
     caseDoc: JSONObject,
     analysis: JSONObject?,
@@ -649,14 +665,17 @@ private fun BatmanWorkspaceContent(
     val nodes = caseDoc.rows("nodes")
     val edges = caseDoc.rows("edges")
     val byId = nodes.associateBy { it.str("id") }
-    var tab by remember(caseId) { mutableStateOf("items") }
+    var tab by remember(caseId) { mutableIntStateOf(0) }
     var dialog by remember { mutableStateOf<String?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
     var selectedNode by remember { mutableStateOf<String?>(null) }
     var linkEdgeId by remember { mutableStateOf<String?>(null) }
     var linkFrom by remember { mutableStateOf<String?>(null) }
     var question by remember(caseId) { mutableStateOf("") }
     var reportText by remember(caseId) { mutableStateOf(caseDoc.obj("report")?.str("body") ?: "") }
     var reportSynced by remember(caseId) { mutableStateOf(caseDoc.obj("report")?.str("body") ?: "") }
+    var showMap by remember { mutableStateOf(false) }
+    var evidenceQuery by remember { mutableStateOf("") }
     val isShared = caseDoc.str("visibility") == "public"
     val shareLink = sharedCase?.takeIf { it.str("id") == caseId }?.str("url").orEmpty()
 
@@ -667,185 +686,384 @@ private fun BatmanWorkspaceContent(
         reportText = incomingReport
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BATMAN_WORKSPACE_TABS.forEach { (id, label) ->
-                        FilterChip(selected = tab == id, onClick = { tab = id }, label = { Text(label, fontSize = goodSp(12.5f)) })
-                    }
-                }
-                GoodBarButton("✎", "Edit case") { dialog = "editCase" }
-                GoodBarButton("⋯", "Case actions") { dialog = "caseActions" }
-            }
-            if (caseDoc.str("description").isNotBlank() && tab == "items") {
-                Text(caseDoc.str("description"), fontSize = goodSp(12.5f), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
+    val located = nodes.any { it.numOrNull("lat") != null && it.numOrNull("lon") != null }
 
-        when (tab) {
-            "items" -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+    if (showMap) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item(key = "ws-add") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GoodPrimaryButton("Add evidence", Modifier.weight(1f)) { onAddEvidence() }
-                        GoodSecondaryButton("Add note", Modifier.weight(1f)) { dialog = "addNote" }
-                    }
-                }
-                if (nodes.isEmpty()) {
-                    item(key = "ws-empty") {
-                        Text(
-                            "No items yet. Add records from the index, your saved places, or a note.",
-                            fontSize = goodSp(13f),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                items(nodes.size, key = { index -> "node-${nodes[index].str("id").ifBlank { index.toString() }}" }) { index ->
-                    val node = nodes[index]
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth().clickable { selectedNode = node.str("id") },
-                    ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(kindLabel(node.str("kind")), fontSize = goodSp(10.5f), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                val t = node.num("t").toLong()
-                                if (t > 0) {
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(goodShortTime(t), fontSize = goodSp(11f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                            Text(node.str("title"), fontWeight = FontWeight.SemiBold, fontSize = goodSp(14f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (node.str("summary").isNotBlank()) {
-                                Text(node.str("summary"), fontSize = goodSp(12f), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
-            }
-            "timeline" -> {
-                val timed = nodes.filter { it.num("t") > 0 }.sortedBy { it.num("t") }
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (timed.isEmpty()) {
-                        item(key = "timeline-empty") {
-                            Text("No items in this case carry a time yet.", fontSize = goodSp(13f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    items(timed.size, key = { index -> "timeline-${timed[index].str("id").ifBlank { index.toString() }}" }) { index ->
-                        val node = timed[index]
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth().clickable { selectedNode = node.str("id") },
-                        ) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(goodShortTime(node.num("t").toLong()), fontSize = goodSp(11.5f), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                                Column(Modifier.weight(1f)) {
-                                    Text(node.str("title"), fontWeight = FontWeight.SemiBold, fontSize = goodSp(13.5f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(kindLabel(node.str("kind")), fontSize = goodSp(11f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            "links" -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item(key = "links-add") {
-                    GoodPrimaryButton("Add link", Modifier.fillMaxWidth(), enabled = nodes.size >= 2) {
-                        linkEdgeId = null
-                        linkFrom = null
-                        dialog = "link"
-                    }
-                }
-                if (edges.isEmpty()) {
-                    item(key = "links-empty") {
-                        Text("No links yet. Connect two items to record how they relate.", fontSize = goodSp(13f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                items(edges.size, key = { index -> "edge-${edges[index].str("id").ifBlank { index.toString() }}" }) { index ->
-                    val edge = edges[index]
-                    val from = byId[edge.str("from")]?.str("title") ?: "Missing item"
-                    val to = byId[edge.str("to")]?.str("title") ?: "Missing item"
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            linkEdgeId = edge.str("id")
-                            dialog = "link"
-                        },
-                    ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("$from ${if (edge.str("direction") == "undirected") "↔" else "→"} $to", fontWeight = FontWeight.SemiBold, fontSize = goodSp(13.5f))
-                            Text(
-                                "${edgeLabel(edge.str("type"))} · ${(edge.num("confidence") * 100).toInt()}%${if (edge.str("note").isNotBlank()) " · ${edge.str("note")}" else ""}",
-                                fontSize = goodSp(12f),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-            "ask" -> BatmanAskTab(
-                caseDoc = caseDoc,
-                analysis = analysis,
-                question = question,
-                onQuestion = { question = it },
-                onAction = onAction,
-            )
-            "report" -> Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(caseDoc.obj("report")?.str("title")?.ifBlank { caseDoc.str("title") } ?: caseDoc.str("title"), fontWeight = FontWeight.Bold, fontSize = goodSp(17f))
+                GoodSecondaryButton("‹ Evidence", Modifier) { showMap = false }
                 Text(
-                    "${nodes.size} items · ${edges.size} links · ${goodWhen(caseDoc.num("updatedAtMs").toLong())}",
-                    fontSize = goodSp(12f),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "Case map",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = goodSp(15f),
+                    modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
-                    value = reportText,
-                    onValueChange = { reportText = it },
-                    label = { Text("Report body") },
-                    modifier = Modifier.fillMaxWidth().height(220.dp),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GoodPrimaryButton("Save report", Modifier.weight(1f), enabled = !caseDoc.flag("busy") && reportText != incomingReport) {
-                        batmanAction("updateCase", onAction) { it.put("caseId", caseId).put("reportBody", reportText) }
-                    }
-                    GoodSecondaryButton("Share text", Modifier.weight(1f)) {
-                        shareBatmanReport(context, caseDoc, nodes, edges, reportText)
-                    }
-                }
             }
-            else -> Box(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
                 BatmanCaseMap(
                     nodes = nodes,
                     edges = edges,
-                    onNode = { selectedNode = it },
+                    onNode = { nodeId ->
+                        showMap = false
+                        selectedNode = nodeId
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
-                val located = nodes.count { it.numOrNull("lat") != null && it.numOrNull("lon") != null }
-                if (located == 0) {
+                if (!located) {
                     Text(
                         "No items in this case carry a place yet.",
                         fontSize = goodSp(13f),
                         modifier = Modifier.align(Alignment.Center).padding(16.dp),
                     )
+                }
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            caseDoc.str("title").ifBlank { "Case" },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = goodSp(19f),
+                            color = GoodStyle.ink,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (caseDoc.str("description").isNotBlank()) {
+                            Text(
+                                caseDoc.str("description"),
+                                fontSize = goodSp(12.5f),
+                                color = GoodStyle.dim,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            "${nodes.size} item${if (nodes.size == 1) "" else "s"} · ${edges.size} link${if (edges.size == 1) "" else "s"}" +
+                                if (isShared) " · shared" else "",
+                            fontSize = goodSp(11.5f),
+                            color = GoodStyle.dim,
+                        )
+                    }
+                    Box {
+                        GoodBarButton("⋯", "Case actions") { menuOpen = true }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Edit case", fontSize = goodSp(14f)) },
+                                onClick = { menuOpen = false; dialog = "editCase" },
+                            )
+                            if (isShared) {
+                                DropdownMenuItem(
+                                    text = { Text("Share link", fontSize = goodSp(14f)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        if (shareLink.isNotBlank()) openExternal(context, shareLink, "Shared case")
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Stop sharing", fontSize = goodSp(14f)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        batmanAction("setCaseShare", onAction) { it.put("caseId", caseId).put("visible", false) }
+                                    },
+                                )
+                            } else {
+                                DropdownMenuItem(
+                                    text = { Text("Share read-only link", fontSize = goodSp(14f)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        batmanAction("setCaseShare", onAction) { it.put("caseId", caseId).put("visible", true) }
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Delete case", fontSize = goodSp(14f), color = MaterialTheme.colorScheme.error) },
+                                onClick = { menuOpen = false; dialog = "deleteCase" },
+                            )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GoodPrimaryButton("Add evidence", Modifier.weight(1f)) { onAddEvidence() }
+                    GoodSecondaryButton("Ask ThielBot", Modifier.weight(1f)) { tab = 3 }
+                }
+                GoodSegmentedBar(
+                    items = listOf("Evidence", "Links", "Timeline", "Analysis", "Report"),
+                    selection = tab,
+                ) { tab = it }
+            }
+
+            when (tab) {
+                0 -> {
+                    val needle = evidenceQuery.trim().lowercase()
+                    val shown = nodes.reversed().filter { node ->
+                        needle.isEmpty() ||
+                            "${node.str("title")} ${node.str("summary")} ${node.str("note")} ${node.str("source")}"
+                                .lowercase()
+                                .contains(needle)
+                    }
+                    if (nodes.count { it.str("summary").isNotBlank() || it.str("title").isNotBlank() } > 6) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp)) {
+                            GoodSearchField(
+                                value = evidenceQuery,
+                                placeholder = "Search this case",
+                                onValueChange = { evidenceQuery = it },
+                                onClear = { evidenceQuery = "" },
+                            )
+                        }
+                    }
+                    if (located) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 6.dp)) {
+                            GoodSecondaryButton("Map", Modifier.fillMaxWidth()) { showMap = true }
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (nodes.isEmpty()) {
+                            item(key = "ws-empty") {
+                                Text(
+                                    "No evidence yet. Add a record from the index, something you saved, a web result or a note.",
+                                    fontSize = goodSp(13f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else if (shown.isEmpty()) {
+                            item(key = "ws-no-match") {
+                                Text("No items match that search.", fontSize = goodSp(13f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        items(shown.size, key = { index -> "node-${shown[index].str("id").ifBlank { index.toString() }}" }) { index ->
+                            val node = shown[index]
+                            val nodeId = node.str("id")
+                            val links = edges.count { it.str("from") == nodeId || it.str("to") == nodeId }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth().clickable { selectedNode = nodeId },
+                            ) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            kindLabel(node.str("kind")).uppercase(Locale.US),
+                                            fontSize = goodSp(10f),
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Spacer(Modifier.weight(1f))
+                                        if (links > 0) {
+                                            Text(
+                                                "$links link${if (links == 1) "" else "s"}",
+                                                fontSize = goodSp(11f),
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        node.str("title").ifBlank { "Item" },
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = goodSp(15f),
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val summary = node.str("summary").ifBlank { node.str("note") }
+                                    if (summary.isNotBlank()) {
+                                        Text(
+                                            summary,
+                                            fontSize = goodSp(12f),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    val t = node.num("t").toLong()
+                                    val meta = listOf(node.str("source"), if (t > 0) goodShortTime(t) else "").filter { it.isNotBlank() }.joinToString(" · ")
+                                    if (meta.isNotBlank()) {
+                                        Text(meta, fontSize = goodSp(11f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                        item(key = "ws-add-end") {
+                            GoodPrimaryButton("Add evidence", Modifier.fillMaxWidth()) { onAddEvidence() }
+                        }
+                    }
+                }
+                1 -> LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (nodes.size < 2) {
+                        item(key = "links-need") {
+                            Text("Add at least two items before linking them.", fontSize = goodSp(13f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (edges.isEmpty()) {
+                        item(key = "links-empty") {
+                            Text(
+                                "No links yet. Link two items to show what supports or contradicts what.",
+                                fontSize = goodSp(13f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    items(edges.size, key = { index -> "edge-${edges[index].str("id").ifBlank { index.toString() }}" }) { index ->
+                        val edge = edges[index]
+                        val from = byId[edge.str("from")]?.str("title") ?: "Item"
+                        val to = byId[edge.str("to")]?.str("title") ?: "Item"
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                linkEdgeId = edge.str("id")
+                                linkFrom = null
+                                dialog = "link"
+                            },
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(from, fontWeight = FontWeight.SemiBold, fontSize = goodSp(13.5f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Text(if (edge.str("direction") == "undirected") "↔" else "→", fontSize = goodSp(12f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(to, fontWeight = FontWeight.SemiBold, fontSize = goodSp(13.5f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        edgeLabel(edge.str("type")),
+                                        fontSize = goodSp(11f),
+                                        fontWeight = FontWeight.Bold,
+                                        color = batmanEdgeColor(edge.str("type")),
+                                    )
+                                    Text(
+                                        "${(edge.num("confidence") * 100).toInt()}%",
+                                        fontSize = goodSp(11f),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (edge.str("direction") == "undirected") {
+                                        Text("Both ways", fontSize = goodSp(11f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                if (edge.str("note").isNotBlank()) {
+                                    Text(edge.str("note"), fontSize = goodSp(12f), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                    item(key = "links-add-end") {
+                        GoodPrimaryButton("Add link", Modifier.fillMaxWidth(), enabled = nodes.size >= 2) {
+                            linkEdgeId = null
+                            linkFrom = null
+                            dialog = "link"
+                        }
+                    }
+                }
+                2 -> {
+                    val dated = nodes.filter { it.num("t") > 0 }.sortedBy { it.num("t") }
+                    val undated = nodes.filter { it.num("t") <= 0 }
+                    val yearFormat = remember { java.text.SimpleDateFormat("yyyy", Locale.US) }
+                    val grouped = dated.groupBy { yearFormat.format(java.util.Date(it.num("t").toLong())) }
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (dated.isEmpty()) {
+                            item(key = "timeline-empty") {
+                                Text("None of these items carry a date.", fontSize = goodSp(13f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        grouped.keys.sorted().forEach { year ->
+                            item(key = "year-$year") {
+                                Text(year, fontWeight = FontWeight.Bold, fontSize = goodSp(22f), color = GoodStyle.ink, modifier = Modifier.padding(top = 4.dp))
+                            }
+                            val rows = grouped[year].orEmpty()
+                            items(rows.size, key = { index -> "timeline-${rows[index].str("id").ifBlank { index.toString() }}" }) { index ->
+                                val node = rows[index]
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier.fillMaxWidth().clickable { selectedNode = node.str("id") },
+                                ) {
+                                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(goodShortTime(node.num("t").toLong()), fontSize = goodSp(11f), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                            Text(node.str("title"), fontWeight = FontWeight.SemiBold, fontSize = goodSp(14f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                            Text(kindLabel(node.str("kind")), fontSize = goodSp(11f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text("›", fontSize = goodSp(14f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                        if (undated.isNotEmpty()) {
+                            item(key = "timeline-undated") {
+                                Text("No date", fontWeight = FontWeight.Bold, fontSize = goodSp(18f), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                            }
+                            items(undated.size, key = { index -> "timeline-undated-${undated[index].str("id").ifBlank { index.toString() }}" }) { index ->
+                                val node = undated[index]
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier.fillMaxWidth().clickable { selectedNode = node.str("id") },
+                                ) {
+                                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(node.str("title"), fontWeight = FontWeight.SemiBold, fontSize = goodSp(14f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                            Text(kindLabel(node.str("kind")), fontSize = goodSp(11f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text("›", fontSize = goodSp(14f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                3 -> BatmanAskTab(
+                    caseDoc = caseDoc,
+                    analysis = analysis,
+                    question = question,
+                    onQuestion = { question = it },
+                    onAction = onAction,
+                )
+                else -> Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        caseDoc.obj("report")?.str("title")?.ifBlank { caseDoc.str("title") } ?: caseDoc.str("title"),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = goodSp(17f),
+                    )
+                    Text(
+                        "${nodes.size} items · ${edges.size} links · ${goodWhen(caseDoc.num("updatedAtMs").toLong())}",
+                        fontSize = goodSp(12f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = reportText,
+                        onValueChange = { reportText = it },
+                        label = { Text("Report body") },
+                        modifier = Modifier.fillMaxWidth().height(220.dp),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GoodPrimaryButton("Save report", Modifier.weight(1f), enabled = !caseDoc.flag("busy") && reportText != incomingReport) {
+                            batmanAction("updateCase", onAction) { it.put("caseId", caseId).put("reportBody", reportText) }
+                        }
+                        GoodSecondaryButton("Share report", Modifier.weight(1f)) {
+                            shareBatmanReport(context, caseDoc, nodes, edges, reportText)
+                        }
+                    }
+                    Text("Share writes a Markdown file to the share sheet.", fontSize = goodSp(11.5f), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -874,7 +1092,7 @@ private fun BatmanWorkspaceContent(
                     val tags = node.strs("tags")
                     if (tags.isNotEmpty()) DetailRow("Tags", tags.joinToString(", "))
                     if (node.str("url").isNotBlank()) {
-                        GoodSecondaryButton("Open link", Modifier.fillMaxWidth()) { openExternal(context, node.str("url")) }
+                        GoodSecondaryButton("Open link", Modifier.fillMaxWidth()) { openExternal(context, node.str("url"), node.str("title")) }
                     }
                     if (nodes.size >= 2) {
                         GoodSecondaryButton("Link from this item", Modifier.fillMaxWidth()) {
@@ -907,53 +1125,8 @@ private fun BatmanWorkspaceContent(
                 dialog = null
             },
         )
-        "addNote" -> BatmanNoteDialog(
-            onDismiss = { dialog = null },
-            onSave = { text ->
-                batmanAction("addNote", onAction) { it.put("caseId", caseId).put("text", text) }
-                dialog = null
-            },
-        )
-        "caseActions" -> AlertDialog(
-            onDismissRequest = { dialog = null },
-            title = { Text("Case actions") },
-            text = {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (isShared) {
-                        Text("Anyone with the link can open this case.", fontSize = goodSp(13f))
-                        if (shareLink.isNotBlank()) {
-                            Text(shareLink, fontSize = goodSp(12f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        GoodPrimaryButton("Share the link", Modifier.fillMaxWidth()) {
-                            openExternal(context, shareLink.ifBlank { "https://good-palantir.vercel.app/batman/shared/$caseId" })
-                        }
-                        GoodSecondaryButton("Stop sharing", Modifier.fillMaxWidth()) {
-                            batmanAction("setCaseShare", onAction) { it.put("caseId", caseId).put("visible", false) }
-                            dialog = null
-                        }
-                    } else {
-                        Text("A share link lets anyone open this case read-only.", fontSize = goodSp(13f))
-                        GoodPrimaryButton("Create share link", Modifier.fillMaxWidth()) {
-                            batmanAction("setCaseShare", onAction) { it.put("caseId", caseId).put("visible", true) }
-                        }
-                    }
-                    GoodSecondaryButton("Ask ThielBot in a new chat", Modifier.fillMaxWidth()) {
-                        batmanAction("thielbot", onAction)
-                        dialog = null
-                    }
-                    GoodSecondaryButton("Close workspace", Modifier.fillMaxWidth()) {
-                        dialog = null
-                        onBackHome()
-                    }
-                    GoodSecondaryButton("Delete case", Modifier.fillMaxWidth()) {
-                        dialog = "deleteCase"
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { dialog = null }) { Text("Close") } },
-        )
         "deleteCase" -> AlertDialog(
-            onDismissRequest = { dialog = "caseActions" },
+            onDismissRequest = { dialog = null },
             title = { Text("Delete this case?") },
             text = { Text("The case, its items and its links are removed from this account. This cannot be undone.") },
             confirmButton = {
@@ -963,7 +1136,7 @@ private fun BatmanWorkspaceContent(
                     onBackHome()
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { dialog = "caseActions" }) { Text("Keep") } },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Keep") } },
         )
         "link" -> BatmanLinkDialog(
             nodes = nodes,

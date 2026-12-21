@@ -61,6 +61,7 @@ const ANDROID_NATIVE_SCREENS = new Set([
   'messenger',
   'thielbot',
   'maps',
+  'ppn',
   'bulletin',
   'batman',
   'forensics',

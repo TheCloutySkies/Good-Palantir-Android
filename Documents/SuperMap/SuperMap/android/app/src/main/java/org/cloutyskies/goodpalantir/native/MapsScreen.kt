@@ -1,10 +1,26 @@
 package org.cloutyskies.goodpalantir.native
 
 import android.content.Context
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import androidx.core.content.ContextCompat
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,20 +33,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,7 +69,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -70,7 +92,10 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -101,6 +126,7 @@ private const val SRC_FEATURE_AREA = "good-feature-area"
 private const val SRC_AIRCRAFT = "good-aircraft"
 private const val SRC_AIRCRAFT_LINES = "good-aircraft-lines"
 private const val SRC_PLACES = "good-places"
+private const val SRC_CONES = "good-cones"
 
 private val MAP_TAP_LAYERS = arrayOf(
     "good-places-layer", "good-aircraft-layer", "good-pins-layer", "good-clusters-layer",
@@ -130,7 +156,62 @@ private fun Feature.tag(kind: String, id: String, title: String, layer: String =
 private fun pointFeature(lon: Double, lat: Double, kind: String, id: String, title: String, layer: String = ""): Feature =
     Feature.fromGeometry(Point.fromLngLat(lon, lat)).tag(kind, id, title, layer)
 
+private val CONE_COLORS = listOf(
+    "blue" to 0xFF0A84FF.toInt(),
+    "green" to 0xFF32D74B.toInt(),
+    "purple" to 0xFFA78BFA.toInt(),
+    "orange" to 0xFFFF9F0A.toInt(),
+    "red" to 0xFFFF453A.toInt(),
+    "teal" to 0xFF64D2FF.toInt(),
+)
+
+private fun coneKey(brand: String): String {
+    val lower = brand.lowercase()
+    return when {
+        "motorola" in lower -> "green"
+        "genetec" in lower -> "purple"
+        "leonardo" in lower -> "orange"
+        "rekor" in lower -> "red"
+        "neology" in lower || "ekin" in lower -> "teal"
+        else -> "blue"
+    }
+}
+
+/** A translucent 60-degree wedge pointing north, rotated to the camera direction. */
+private fun coneBitmap(color: Int): Bitmap {
+    val size = 96
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val cx = size / 2f
+    val apexY = size - 4f
+    val reach = size * 0.78f
+    val rect = RectF(cx - reach, apexY - reach, cx + reach, apexY + reach)
+    val path = Path().apply {
+        moveTo(cx, apexY)
+        arcTo(rect, -120f, 60f, false)
+        close()
+    }
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+        alpha = 150
+        style = Paint.Style.FILL
+    }
+    canvas.drawPath(path, fill)
+    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = android.graphics.Color.WHITE
+        alpha = 225
+        style = Paint.Style.STROKE
+        strokeWidth = 2.5f
+    }
+    canvas.drawPath(path, stroke)
+    return bitmap
+}
+
+/** Source signatures so a data update only redraws the layers that changed. */
+private val mapSourceKeys = HashMap<String, String>()
+
 private fun installMapsLayers(style: Style) {
+    mapSourceKeys.clear()
     val empty = FeatureCollection.fromFeatures(emptyList())
     fun circle(id: String, color: Int, radius: Float) {
         style.addSource(GeoJsonSource(id, empty))
@@ -165,14 +246,61 @@ private fun installMapsLayers(style: Style) {
             PropertyFactory.lineWidth(2.4f),
         )
     )
+    // Flock cones sit below the camera dots and rotate with the camera.
+    CONE_COLORS.forEach { (key, color) -> style.addImage("good-cone-$key", coneBitmap(color)) }
+    style.addSource(GeoJsonSource(SRC_CONES, empty))
+    style.addLayer(
+        SymbolLayer("$SRC_CONES-symbol", SRC_CONES).withProperties(
+            PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_POINT),
+            PropertyFactory.iconImage(Expression.get("cone")),
+            PropertyFactory.iconRotate(Expression.get("direction")),
+            PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+            PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+            PropertyFactory.iconSize(0.55f),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.iconIgnorePlacement(true),
+            PropertyFactory.iconOpacity(0.9f),
+        )
+    )
     circle(SRC_FEATURE_POINT, android.graphics.Color.rgb(87, 227, 137), 6f)
     circle(SRC_HAZARDS, android.graphics.Color.rgb(255, 69, 58), 7f)
     circle(SRC_WEBCAMS, android.graphics.Color.rgb(191, 90, 242), 7f)
     circle(SRC_CAMERAS, android.graphics.Color.rgb(255, 159, 10), 6f)
-    circle(SRC_CLUSTERS, android.graphics.Color.rgb(255, 214, 10), 10f)
+    circle(SRC_CLUSTERS, android.graphics.Color.rgb(255, 214, 10), 13f)
+    style.addLayer(
+        SymbolLayer("$SRC_CLUSTERS-symbol", SRC_CLUSTERS).withProperties(
+            PropertyFactory.textField(Expression.toString(Expression.get("count"))),
+            PropertyFactory.textSize(12f),
+            PropertyFactory.textColor(android.graphics.Color.BLACK),
+            PropertyFactory.textFont(arrayOf("Open Sans Bold")),
+            PropertyFactory.textAllowOverlap(true),
+            PropertyFactory.textIgnorePlacement(true),
+        )
+    )
     circle(SRC_PINS, android.graphics.Color.rgb(10, 132, 255), 7f)
     circle(SRC_AIRCRAFT, android.graphics.Color.rgb(167, 139, 250), 8f)
     circle(SRC_PLACES, android.graphics.Color.rgb(50, 215, 75), 7f)
+}
+
+private fun applyLayerVisibility(style: Style, mode: String, layers: List<String>) {
+    fun show(id: String, visible: Boolean) {
+        style.getLayer(id)?.setProperties(PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE))
+    }
+    val community = mode == "community"
+    show("$SRC_PINS-layer", community)
+    show("$SRC_HAZARDS-layer", community && layers.contains("hazards"))
+    show("$SRC_AIRCRAFT-layer", community && layers.contains("aircraft"))
+    show("$SRC_AIRCRAFT_LINES-layer", community && layers.contains("aircraft"))
+    show("$SRC_PLACES-layer", community)
+    show("$SRC_FEATURE_POINT-layer", community)
+    show("$SRC_FEATURE_LINE-layer", community)
+    show("$SRC_FEATURE_AREA-layer", community)
+    val flock = mode == "flock"
+    show("$SRC_CAMERAS-layer", flock)
+    show("$SRC_CONES-symbol", flock)
+    show("$SRC_CLUSTERS-layer", flock)
+    show("$SRC_CLUSTERS-symbol", flock)
+    show("$SRC_WEBCAMS-layer", mode == "webcams")
 }
 
 private fun setSource(style: Style, id: String, features: List<Feature>) {
@@ -181,50 +309,76 @@ private fun setSource(style: Style, id: String, features: List<Feature>) {
 }
 
 private fun pushMapsData(style: Style, data: MapsData) {
-    val featurePoints = mutableListOf<Feature>()
-    val featureLines = mutableListOf<Feature>()
-    val featureAreas = mutableListOf<Feature>()
-    for (feature in data.features) {
-        when (feature.kind) {
-            "area" -> {
-                val ring = feature.rings.firstOrNull() ?: continue
-                if (ring.size < 3) continue
-                val points = ring.map { (lon, lat) -> Point.fromLngLat(lon, lat) }
-                featureAreas.add(
-                    Feature.fromGeometry(Polygon.fromLngLats(listOf(points)))
-                        .tag("feature", feature.id, feature.title, feature.layer)
+    fun pushIfChanged(id: String, key: Any?, build: () -> List<Feature>) {
+        val signature = key.hashCode().toString()
+        if (mapSourceKeys[id] == signature) return
+        mapSourceKeys[id] = signature
+        setSource(style, id, build())
+    }
+    val featuresSignature = data.features.hashCode()
+    if (mapSourceKeys["features"] != featuresSignature.toString()) {
+        mapSourceKeys["features"] = featuresSignature.toString()
+        val featurePoints = mutableListOf<Feature>()
+        val featureLines = mutableListOf<Feature>()
+        val featureAreas = mutableListOf<Feature>()
+        for (feature in data.features) {
+            when (feature.kind) {
+                "area" -> {
+                    val ring = feature.rings.firstOrNull() ?: continue
+                    if (ring.size < 3) continue
+                    val points = ring.map { (lon, lat) -> Point.fromLngLat(lon, lat) }
+                    featureAreas.add(
+                        Feature.fromGeometry(Polygon.fromLngLats(listOf(points)))
+                            .tag("feature", feature.id, feature.title, feature.layer)
+                    )
+                }
+                "line" -> {
+                    val ring = feature.rings.firstOrNull() ?: continue
+                    if (ring.size < 2) continue
+                    val points = ring.map { (lon, lat) -> Point.fromLngLat(lon, lat) }
+                    featureLines.add(
+                        Feature.fromGeometry(LineString.fromLngLats(points))
+                            .tag("feature", feature.id, feature.title, feature.layer)
+                    )
+                }
+                else -> featurePoints.add(
+                    pointFeature(feature.lon, feature.lat, "feature", feature.id, feature.title, feature.layer)
                 )
             }
-            "line" -> {
-                val ring = feature.rings.firstOrNull() ?: continue
-                if (ring.size < 2) continue
-                val points = ring.map { (lon, lat) -> Point.fromLngLat(lon, lat) }
-                featureLines.add(
-                    Feature.fromGeometry(LineString.fromLngLats(points))
-                        .tag("feature", feature.id, feature.title, feature.layer)
-                )
-            }
-            else -> featurePoints.add(
-                pointFeature(feature.lon, feature.lat, "feature", feature.id, feature.title, feature.layer)
-            )
+        }
+        setSource(style, SRC_FEATURE_POINT, featurePoints)
+        setSource(style, SRC_FEATURE_LINE, featureLines)
+        setSource(style, SRC_FEATURE_AREA, featureAreas)
+    }
+    pushIfChanged(SRC_AIRCRAFT_LINES, data.aircraftLines) {
+        data.aircraftLines.mapNotNull { line ->
+            if (line.points.size < 2) return@mapNotNull null
+            val points = line.points.map { (lat, lon) -> Point.fromLngLat(lon, lat) }
+            Feature.fromGeometry(LineString.fromLngLats(points)).tag("aircraftline", line.id, line.kind)
         }
     }
-    val aircraftLines = data.aircraftLines.mapNotNull { line ->
-        if (line.points.size < 2) return@mapNotNull null
-        val points = line.points.map { (lat, lon) -> Point.fromLngLat(lon, lat) }
-        Feature.fromGeometry(LineString.fromLngLats(points)).tag("aircraftline", line.id, line.kind)
+    pushIfChanged(SRC_PINS, data.pins) { data.pins.map { pointFeature(it.lon, it.lat, "pin", it.id, it.title) } }
+    pushIfChanged(SRC_CAMERAS, data.cameras) { data.cameras.map { pointFeature(it.lon, it.lat, "camera", it.id, it.name) } }
+    pushIfChanged(SRC_CONES, data.cameras) {
+        data.cameras.map { camera ->
+            Feature.fromGeometry(Point.fromLngLat(camera.lon, camera.lat)).apply {
+                addStringProperty("cone", "good-cone-${coneKey(camera.brand)}")
+                addNumberProperty("direction", if (camera.direction.isFinite()) camera.direction else 0.0)
+                addStringProperty("id", camera.id)
+            }
+        }
     }
-    setSource(style, SRC_PINS, data.pins.map { pointFeature(it.lon, it.lat, "pin", it.id, it.title) })
-    setSource(style, SRC_CAMERAS, data.cameras.map { pointFeature(it.lon, it.lat, "camera", it.id, it.name) })
-    setSource(style, SRC_CLUSTERS, data.clusters.map { pointFeature(it.lon, it.lat, "cluster", it.id, "${it.count} cameras") })
-    setSource(style, SRC_WEBCAMS, data.webcams.map { pointFeature(it.lon, it.lat, "webcam", it.id, it.name) })
-    setSource(style, SRC_HAZARDS, data.hazards.map { pointFeature(it.lon, it.lat, "hazard", it.id, it.title) })
-    setSource(style, SRC_AIRCRAFT, data.aircraft.map { pointFeature(it.lon, it.lat, "aircraft", it.id, it.title) })
-    setSource(style, SRC_PLACES, data.places.map { pointFeature(it.lon, it.lat, "place", it.id, it.name) })
-    setSource(style, SRC_FEATURE_POINT, featurePoints)
-    setSource(style, SRC_FEATURE_LINE, featureLines)
-    setSource(style, SRC_FEATURE_AREA, featureAreas)
-    setSource(style, SRC_AIRCRAFT_LINES, aircraftLines)
+    pushIfChanged(SRC_CLUSTERS, data.clusters) {
+        data.clusters.map { cluster ->
+            pointFeature(cluster.lon, cluster.lat, "cluster", cluster.id, "${cluster.count} cameras").apply {
+                addNumberProperty("count", cluster.count)
+            }
+        }
+    }
+    pushIfChanged(SRC_WEBCAMS, data.webcams) { data.webcams.map { pointFeature(it.lon, it.lat, "webcam", it.id, it.name) } }
+    pushIfChanged(SRC_HAZARDS, data.hazards) { data.hazards.map { pointFeature(it.lon, it.lat, "hazard", it.id, it.title) } }
+    pushIfChanged(SRC_AIRCRAFT, data.aircraft) { data.aircraft.map { pointFeature(it.lon, it.lat, "aircraft", it.id, it.title) } }
+    pushIfChanged(SRC_PLACES, data.places) { data.places.map { pointFeature(it.lon, it.lat, "place", it.id, it.name) } }
 }
 
 private fun pickAt(map: MapLibreMap, latLng: LatLng): MapPick? {
@@ -237,6 +391,81 @@ private fun pickAt(map: MapLibreMap, latLng: LatLng): MapPick? {
 
 private fun boxText(bounds: org.maplibre.android.geometry.LatLngBounds): String =
     "%.2f..%.2f, %.2f..%.2f".format(Locale.US, bounds.latitudeSouth, bounds.latitudeNorth, bounds.longitudeWest, bounds.longitudeEast)
+
+@SuppressLint("MissingPermission")
+private fun mapsLastKnownLocation(context: Context): Location? {
+    val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    if (!fine && !coarse) return null
+    val providers = try { manager.getProviders(true) } catch (_: Exception) { emptyList() }
+    return providers.mapNotNull { provider ->
+        try { manager.getLastKnownLocation(provider) } catch (_: Exception) { null }
+    }.maxByOrNull { it.time }
+}
+
+private fun mapsRequestLocation(context: Context, onResult: (Location?) -> Unit) {
+    val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+    if (manager == null) {
+        onResult(null)
+        return
+    }
+    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    if (!fine && !coarse) {
+        onResult(null)
+        return
+    }
+    val last = mapsLastKnownLocation(context)
+    if (last != null) {
+        onResult(last)
+        return
+    }
+    val providers = try { manager.getProviders(true) } catch (_: Exception) { emptyList() }
+    val provider = when {
+        providers.contains(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+        providers.contains(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+        else -> providers.firstOrNull()
+    }
+    if (provider == null) {
+        onResult(null)
+        return
+    }
+    var delivered = false
+    val handler = Handler(Looper.getMainLooper())
+    val listener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            if (delivered) return
+            delivered = true
+            handler.removeCallbacksAndMessages(null)
+            try { manager.removeUpdates(this) } catch (_: Exception) {}
+            onResult(location)
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+
+        override fun onProviderEnabled(provider: String) {}
+
+        override fun onProviderDisabled(provider: String) {}
+    }
+    handler.postDelayed({
+        if (!delivered) {
+            delivered = true
+            try { manager.removeUpdates(listener) } catch (_: Exception) {}
+            onResult(null)
+        }
+    }, 8000)
+    try {
+        manager.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
+    } catch (_: Exception) {
+        if (!delivered) {
+            delivered = true
+            handler.removeCallbacksAndMessages(null)
+            onResult(null)
+        }
+    }
+}
 
 @Composable
 fun MapsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
@@ -273,6 +502,31 @@ fun MapsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
     var pendingPdf by remember { mutableStateOf<android.graphics.pdf.PdfDocument?>(null) }
     var lastFocusKey by remember { mutableStateOf("") }
     var lastPrintRequest by remember { mutableStateOf(0L) }
+    var lastViewportKey by remember { mutableStateOf("") }
+
+    fun centerOnLocation() {
+        mapsRequestLocation(context) { location ->
+            val map = mapState.value
+            if (location == null || map == null) {
+                Toast.makeText(context, "Location is not available yet.", Toast.LENGTH_SHORT).show()
+                return@mapsRequestLocation
+            }
+            movement[0] = true
+            map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 12.5))
+        }
+    }
+
+    val locationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            centerOnLocation()
+        } else {
+            Toast.makeText(context, "Location permission is needed to center the map.", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val savePdfLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf")
@@ -321,6 +575,11 @@ fun MapsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
     fun emitViewport(map: MapLibreMap) {
         val bounds = map.projection.visibleRegion.latLngBounds
         val zoom = map.cameraPosition.zoom
+        val key = "%.3f,%.3f,%.3f,%.3f,%.1f".format(
+            Locale.US, bounds.latitudeSouth, bounds.latitudeNorth, bounds.longitudeWest, bounds.longitudeEast, zoom,
+        )
+        if (key == lastViewportKey) return
+        lastViewportKey = key
         val box = JSONObject()
             .put("minLat", bounds.latitudeSouth)
             .put("maxLat", bounds.latitudeNorth)
@@ -395,7 +654,9 @@ fun MapsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
             map.setStyle(basemapState.value.style()) { style ->
                 installMapsLayers(style)
                 styleState.value = style
+                applyLayerVisibility(style, modeState.value, layers)
                 pushMapsData(style, dataRef.value)
+                emitViewport(map)
             }
         }
     }
@@ -403,6 +664,16 @@ fun MapsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
     LaunchedEffect(data) {
         val style = styleState.value ?: return@LaunchedEffect
         pushMapsData(style, data)
+    }
+
+    // Vault's Add place opens Maps with one job to do: ask for the pin title
+    // at the middle of the map, the same place the Add pin chip uses.
+    LaunchedEffect(data.openPin, mapState.value) {
+        if (!data.openPin) return@LaunchedEffect
+        val map = mapState.value ?: return@LaunchedEffect
+        val center = map.cameraPosition?.target
+        pinDraft = PinDraft(lat = center?.latitude ?: 0.0, lon = center?.longitude ?: 0.0)
+        showPinDialog = true
     }
 
     LaunchedEffect(data.layersOn) {
@@ -413,6 +684,11 @@ fun MapsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
         if (data.mode in listOf("community", "flock", "webcams") && data.mode != modeState.value) {
             modeState.value = data.mode
         }
+        styleState.value?.let { applyLayerVisibility(it, modeState.value, layers) }
+    }
+
+    LaunchedEffect(layers) {
+        styleState.value?.let { applyLayerVisibility(it, modeState.value, layers) }
     }
 
     LaunchedEffect(data.focus) {
@@ -421,6 +697,7 @@ fun MapsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
         val key = "${focus.lat},${focus.lon},${focus.name}"
         if (key == lastFocusKey) return@LaunchedEffect
         lastFocusKey = key
+        movement[0] = true
         map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(focus.lat, focus.lon), 12.0))
     }
 
@@ -447,7 +724,10 @@ fun MapsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
 
     fun pickMode(next: String) {
         modeState.value = next
+        styleState.value?.let { applyLayerVisibility(it, next, layers) }
         send(JSONObject().put("type", "segment").put("mode", next))
+        // The web store needs a viewport before it can fetch a layer.
+        if (next != "community") mapState.value?.let { emitViewport(it) }
     }
 
     fun openPrintSheet(
@@ -532,93 +812,114 @@ fun MapsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                     "webcams" -> "Live webcams"
                     else -> "Community pins · MapLibre"
                 },
-                leading = { GoodBarButton("‹", "Close Maps") { closeMaps() } },
                 trailing = {
-                    GoodBarButton("⌕", "Search places") { showSearch = !showSearch }
-                    GoodBarButton("▤", "Layers and basemap") { showLayers = true }
+                    GoodBarButton("⌖", "Center on me") {
+                        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        if (fine || coarse) {
+                            centerOnLocation()
+                        } else {
+                            locationPermission.launch(
+                                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                            )
+                        }
+                    }
                     GoodBarButton("⎙", "Print the map") {
                         openPrintSheet(context, mapState.value, { snapshotBitmap = it }) { showPrint = true }
                     }
+                    GoodBarButton("▤", "Map type and layers") { showLayers = true }
                 },
             )
         },
+        bottomBar = {
+            GoodTabBar(selectedId = "maps") { selected ->
+                send(JSONObject().put("type", "go").put("path", selected.path))
+            }
+        },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MAP_MODES.forEach { (id, label) ->
-                FilterChip(
-                    selected = modeState.value == id,
-                    onClick = { pickMode(id) },
-                    label = { Text(label, fontSize = goodSp(13f)) },
-                )
-            }
-            FilterChip(
-                selected = false,
-                onClick = { showPrint = true; mapState.value?.snapshot { snapshotBitmap = it } },
-                label = { Text("Print", fontSize = goodSp(13f)) },
-            )
-            FilterChip(
-                selected = false,
-                onClick = {
-                    pinDraft = null
-                    val center = mapState.value?.cameraPosition?.target
-                    pinDraft = PinDraft(
-                        lat = center?.latitude ?: 0.0,
-                        lon = center?.longitude ?: 0.0,
-                    )
-                    showPinDialog = true
-                },
-                label = { Text("Add pin", fontSize = goodSp(13f)) },
-            )
-        }
-
-        if (showSearch) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                GoodSearchField(
-                    value = query,
-                    placeholder = "Search places",
-                    onValueChange = { query = it },
-                    onClear = { query = "" },
-                )
-            }
-        }
-
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(factory = { controller }, modifier = Modifier.fillMaxSize(), update = { })
-            if (data.places.isNotEmpty() && showSearch) {
-                Surface(
-                    modifier = Modifier.align(Alignment.TopCenter).padding(10.dp).fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    tonalElevation = 3.dp,
-                ) {
-                    Column(Modifier.padding(vertical = 6.dp)) {
-                        data.places.take(6).forEach { place ->
-                            TextButton(
-                                onClick = {
-                                    mapState.value?.animateCamera(
-                                        CameraUpdateFactory.newLatLngZoom(LatLng(place.lat, place.lon), 11.0)
-                                    )
-                                    selection = MapPick("place", place.id)
-                                    showSearch = false
-                                    query = ""
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(place.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(
+                modifier = Modifier.align(Alignment.TopStart).padding(12.dp).fillMaxWidth(),
+            ) {
+                if (showSearch) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f),
+                        tonalElevation = 4.dp,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            GoodSearchField(
+                                value = query,
+                                placeholder = "Search places",
+                                onValueChange = { query = it },
+                                onClear = { query = "" },
+                            )
+                            if (data.places.isNotEmpty()) {
+                                data.places.take(6).forEach { place ->
+                                    TextButton(
+                                        onClick = {
+                                            movement[0] = true
+                                            mapState.value?.animateCamera(
+                                                CameraUpdateFactory.newLatLngZoom(LatLng(place.lat, place.lon), 11.0)
+                                            )
+                                            selection = MapPick("place", place.id)
+                                            showSearch = false
+                                            query = ""
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(place.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            } else if (query.trim().length >= 2 && !data.aircraftBusy) {
+                                Text(
+                                    "No places match yet.",
+                                    color = GoodStyle.dim,
+                                    fontSize = goodSp(12.5f),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                )
                             }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                Text(
+                                    "Close",
+                                    color = GoodStyle.blue,
+                                    fontSize = goodSp(13f),
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clickable { showSearch = false; query = "" }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
+                        tonalElevation = 3.dp,
+                        shadowElevation = 5.dp,
+                        onClick = { showSearch = true },
+                        modifier = Modifier.widthIn(max = 230.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("⌕", color = GoodStyle.dim, fontSize = goodSp(15f), fontWeight = FontWeight.SemiBold)
+                            Text("Search places", color = GoodStyle.dim, fontSize = goodSp(14f), fontWeight = FontWeight.Medium)
                         }
                     }
                 }
             }
             if (data.message.isNotBlank() || data.aircraftBusy) {
                 Surface(
-                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 74.dp).padding(horizontal = 12.dp),
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
                 ) {
                     Text(
                         if (data.message.isNotBlank()) data.message else "Looking up that aircraft…",
@@ -629,7 +930,7 @@ fun MapsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
             }
             if (data.attribution.isNotBlank()) {
                 Surface(
-                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
                     shape = RoundedCornerShape(10.dp),
                     color = Color(0xCC101216),
                 ) {
@@ -638,6 +939,41 @@ fun MapsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         color = Color.White,
                         fontSize = goodSp(10f),
+                    )
+                }
+            }
+            if (modeState.value == "community") {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    shadowElevation = 8.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp)
+                        .size(54.dp)
+                        .clickable {
+                            val center = mapState.value?.cameraPosition?.target
+                            pinDraft = PinDraft(lat = center?.latitude ?: 0.0, lon = center?.longitude ?: 0.0)
+                            showPinDialog = true
+                        },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("+", color = MaterialTheme.colorScheme.onPrimary, fontSize = goodSp(26f), fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            if (modeState.value == "community" && data.aircraft.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 40.dp),
+                ) {
+                    Text(
+                        "✈ ${data.aircraft.size} military aircraft",
+                        color = GoodStyle.ink,
+                        fontSize = goodSp(11.5f),
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
             }
@@ -687,9 +1023,11 @@ fun MapsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
     }
 
     if (showLayers) {
-        LayersDialog(
+        MapSheet(
             basemap = basemapState.value,
+            mode = modeState.value,
             layers = layers,
+            onMode = { pickMode(it); showLayers = false },
             onBasemap = { next ->
                 if (next != basemapState.value) {
                     basemapState.value = next
@@ -699,6 +1037,7 @@ fun MapsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                         map.setStyle(next.style()) { style ->
                             installMapsLayers(style)
                             styleState.value = style
+                            applyLayerVisibility(style, modeState.value, layers)
                             pushMapsData(style, dataRef.value)
                         }
                     }
@@ -958,52 +1297,180 @@ private fun DetailLine(label: String, value: String) {
 }
 
 @Composable
-private fun LayersDialog(
+private fun MapSheet(
     basemap: MapsBasemap,
+    mode: String,
     layers: List<String>,
+    onMode: (String) -> Unit,
     onBasemap: (MapsBasemap) -> Unit,
     onToggle: (String, Boolean) -> Unit,
     onSaveArea: () -> Unit,
     onClearAreas: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("Basemap and layers") },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color(0x99000000))
+                    .clickable(onClick = onDismiss),
+            )
+            Surface(
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 5.dp,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             ) {
-                Text("Basemap", fontWeight = FontWeight.SemiBold, fontSize = goodSp(13f))
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 640.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    MapsBasemap.values().forEach { option ->
-                        FilterChip(
-                            selected = basemap == option,
-                            onClick = { onBasemap(option) },
-                            label = { Text(option.title, fontSize = goodSp(12.5f)) },
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Map",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = goodSp(19f),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "Done",
+                            color = GoodStyle.blue,
+                            fontSize = goodSp(15f),
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clickable(onClick = onDismiss)
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
                         )
                     }
+                    Text("Map mode", fontSize = goodSp(12f), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MAP_MODES.forEach { (id, label) ->
+                        val on = mode == id
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth().clickable { onMode(id) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    when (id) {
+                                        "flock" -> "▣"
+                                        "webcams" -> "◉"
+                                        else -> "◎"
+                                    },
+                                    color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                                    fontSize = goodSp(18f),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        label,
+                                        fontSize = goodSp(15f),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        when (id) {
+                                            "flock" -> "ALPR camera locations and their cones"
+                                            "webcams" -> "Live webcam pictures from the view"
+                                            else -> "Community pins, hazards and OSINT layers"
+                                        },
+                                        fontSize = goodSp(12f),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (on) Text("✓", color = MaterialTheme.colorScheme.primary, fontSize = goodSp(16f), fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Text("Base map", fontSize = goodSp(12f), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MapsBasemap.values().toList().chunked(2).forEach { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                pair.forEach { option ->
+                                    val on = basemap == option
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            1.dp,
+                                            if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                        ),
+                                        modifier = Modifier.weight(1f).clickable { onBasemap(option) },
+                                    ) {
+                                        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                            Text(
+                                                option.title,
+                                                fontSize = goodSp(14f),
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            )
+                                            Text(
+                                                option.attribution,
+                                                fontSize = goodSp(11f),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    Text("Layers", fontSize = goodSp(12f), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        MAP_LAYERS.forEach { (key, label) ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggle(key, !layers.contains(key)) }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(label, fontSize = goodSp(15f), fontWeight = FontWeight.Medium)
+                                    Text(
+                                        when (key) {
+                                            "aoi" -> "Areas you saved on this phone"
+                                            "hazards" -> "Recent earthquakes from USGS"
+                                            "conflicts" -> "ACLED events and GDELT reports"
+                                            "frontline" -> "The Ukraine frontline"
+                                            "aircraft" -> "Live military aircraft"
+                                            "x" -> "X posts that carry a place"
+                                            "news" -> "News reports that carry a place"
+                                            else -> ""
+                                        },
+                                        fontSize = goodSp(12f),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(checked = layers.contains(key), onCheckedChange = { onToggle(key, it) })
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        GoodSecondaryButton("Save this view as an area", Modifier.weight(1f)) { onSaveArea() }
+                        GoodSecondaryButton("Clear areas", Modifier) { onClearAreas() }
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.height(4.dp))
-                Text("Layers", fontWeight = FontWeight.SemiBold, fontSize = goodSp(13f))
-                MAP_LAYERS.forEach { (key, label) ->
-                    FilterChip(
-                        selected = layers.contains(key),
-                        onClick = { onToggle(key, !layers.contains(key)) },
-                        label = { Text(label, fontSize = goodSp(12.5f)) },
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                GoodSecondaryButton("Save current view as area", Modifier.fillMaxWidth()) { onSaveArea() }
-                GoodSecondaryButton("Clear saved areas", Modifier.fillMaxWidth()) { onClearAreas() }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
-    )
+        }
+    }
 }
 
 @Composable
@@ -1135,7 +1602,6 @@ private fun BoxScope.PrintPanel(
                 GoodSecondaryButton("Save PDF", Modifier.weight(1f), enabled = !busy) { onSave() }
             }
             GoodPrimaryButton("Share or print the PDF", Modifier.fillMaxWidth(), enabled = !busy) { onShare() }
-            Spacer(Modifier.navigationBarsPadding())
         }
     }
 }

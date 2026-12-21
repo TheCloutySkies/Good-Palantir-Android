@@ -17,7 +17,7 @@ const API_BASE = getApiBase()
 const SECTIONS = [
   { id: 'home', title: 'Home', subtitle: 'Dashboard', path: '/dashboard', keywords: 'home dashboard' },
   { id: 'maps', title: 'Maps', subtitle: 'Community, Flock, webcams, print', path: '/maps', keywords: 'maps community flock webcams print' },
-  { id: 'news', title: 'News', subtitle: 'GPN, videos, X, broadcasts', path: '/news', keywords: 'news gpn videos x broadcasts' },
+  { id: 'news', title: 'News', subtitle: 'Good Palantir News, videos, X, broadcasts', path: '/news', keywords: 'news gpn videos x broadcasts' },
   { id: 'crime', title: 'Crime Data', subtitle: 'National, states, cities, offenders', path: '/crime', keywords: 'crime data states cities offenders' },
   { id: 'batman', title: 'Batman Mode', subtitle: 'Cases, records, reports', path: '/batman/investigate', keywords: 'batman cases records reports' },
   { id: 'thielbot', title: 'ThielBot', subtitle: 'Ask about the records', path: '/thielbot', keywords: 'thielbot ai ask chat' },

@@ -238,9 +238,9 @@ fun BulletinScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
     GoodScreen(
         topBar = {
             GoodTopBar(
-                title = "Bulletin",
+                title = "PPN",
                 subtitle = subtitle,
-                leading = { GoodBarButton("‹", "Close Bulletin") { onClose() } },
+                leading = { GoodBarButton("‹", "Close PPN") { onClose() } },
                 trailing = {
                     if (!signedIn) {
                         TextButton(onClick = { bulletinAction("signIn", onAction) }) { Text("Sign in", fontSize = goodSp(13f)) }
@@ -248,7 +248,13 @@ fun BulletinScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                 },
             )
         },
+        bottomBar = {
+            GoodTabBar(selectedId = "ppn") { selected ->
+                onAction(JSONObject().put("type", "go").put("path", selected.path))
+            }
+        },
     ) {
+        Column(Modifier.weight(1f).fillMaxWidth()) {
         if (!signedIn) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -256,7 +262,7 @@ fun BulletinScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Join the Bulletin", fontWeight = FontWeight.SemiBold, fontSize = goodSp(15f))
+                    Text("Join PPN", fontWeight = FontWeight.SemiBold, fontSize = goodSp(15f))
                     Text(
                         "Sign in to post bulletins, join groups, share albums and add pals.",
                         fontSize = goodSp(13f),
@@ -331,6 +337,7 @@ fun BulletinScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                     onPhoto = { dialog = "profilePhoto"; photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 )
             }
+        }
         }
     }
 

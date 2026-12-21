@@ -26,8 +26,8 @@ object GoodPrefs {
     private const val SEEN_KEY = "goodpalantir.customize.seen.v1"
 
     const val DEFAULT_ACCENT = "#0A84FF"
-    private val ALL_TABS = listOf("home", "maps", "news", "crime", "batman", "thielbot", "bulletin", "tools", "settings")
-    private val OPTIONAL_TABS = listOf("maps", "news", "crime", "batman", "thielbot", "bulletin", "tools")
+    private val ALL_TABS = listOf("home", "maps", "news", "crime", "batman", "thielbot", "ppn", "tools", "settings")
+    private val OPTIONAL_TABS = listOf("maps", "news", "crime", "batman", "thielbot", "ppn", "tools")
     private val ALL_CARDS = listOf(
         "threatSummary", "quickActions", "messages", "counts", "headlines", "earthquakes", "marketsEconomy",
     )
@@ -80,7 +80,9 @@ object GoodPrefs {
 
     private fun sanitizeTabs(raw: List<String>): List<String> {
         val picked = mutableListOf<String>()
-        for (id in raw) {
+        for (rawId in raw) {
+            // Older builds stored the social tab as "bulletin".
+            val id = if (rawId == "bulletin") "ppn" else rawId
             if (id in OPTIONAL_TABS && id !in picked) {
                 picked.add(id)
                 if (picked.size >= 3) break
@@ -254,6 +256,7 @@ data class GoodTabDefinition(
     val title: String,
     val symbol: String,
     val path: String,
+    val barTitle: String = title,
 )
 
 val GoodTabs = listOf(
@@ -263,7 +266,7 @@ val GoodTabs = listOf(
     GoodTabDefinition("crime", "Crime Data", "▥", "/crime"),
     GoodTabDefinition("batman", "Batman Mode", "◆", "/batman/investigate"),
     GoodTabDefinition("thielbot", "ThielBot", "✦", "/thielbot"),
-    GoodTabDefinition("bulletin", "Bulletin", "▦", "/bulletin"),
-    GoodTabDefinition("tools", "Tools/Resources", "⚒", "/tools"),
+    GoodTabDefinition("ppn", "PPN", "▦", "/ppn"),
+    GoodTabDefinition("tools", "Tools/Resources", "⚒", "/tools", barTitle = "Tools"),
     GoodTabDefinition("settings", "Settings", "⚙", "/settings"),
 )

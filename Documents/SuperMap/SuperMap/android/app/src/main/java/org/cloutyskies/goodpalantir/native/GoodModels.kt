@@ -121,11 +121,22 @@ data class HomeHazard(
     val timeMs: Long = 0L,
 )
 
+data class HomeHighlight(
+    val id: String = "",
+    val title: String = "",
+    val summary: String = "",
+    val source: String = "",
+    val url: String = "",
+    val riskScore: Double = 0.0,
+    val place: String = "",
+)
+
 data class HomeData(
     val threatLevel: String = "",
     val threatNarrative: String = "",
     val average: Double = 0.0,
     val highRisk: Int = 0,
+    val highlights: List<HomeHighlight> = emptyList(),
     val webSources: List<HomeWebSource> = emptyList(),
     val doomsdayClock: HomeDoomsday? = null,
     val economy: HomeEconomy? = null,
@@ -147,6 +158,18 @@ fun parseHomeData(raw: JSONObject?): HomeData {
             source = jsonText(row, "source"),
             url = jsonText(row, "url"),
             snippet = jsonText(row, "snippet"),
+        )
+    } ?: emptyList()
+    val highlights = jsonArray(threat, "highlights")?.objects()?.mapNotNull { row ->
+        val title = jsonText(row, "title")
+        if (title.isBlank()) null else HomeHighlight(
+            id = jsonText(row, "id"),
+            title = title,
+            summary = jsonText(row, "summary"),
+            source = jsonText(row, "source"),
+            url = jsonText(row, "url"),
+            riskScore = jsonDouble(row, "risk_score") ?: 0.0,
+            place = jsonText(row, "place"),
         )
     } ?: emptyList()
     val doom = jsonObject(raw, "doomsdayClock")?.let { row ->
@@ -214,6 +237,7 @@ fun parseHomeData(raw: JSONObject?): HomeData {
         threatNarrative = jsonText(threat, "narrative"),
         average = jsonDouble(threat, "average") ?: 0.0,
         highRisk = jsonInt(threat, "highRisk"),
+        highlights = highlights,
         webSources = webSources,
         doomsdayClock = doom,
         economy = economy,

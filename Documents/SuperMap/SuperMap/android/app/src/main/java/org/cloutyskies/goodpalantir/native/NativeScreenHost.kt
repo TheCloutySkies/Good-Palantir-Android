@@ -4,6 +4,11 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -84,6 +89,21 @@ object NativeScreenHost {
         }
     }
 
+    /** Opens a page in the in-app browser overlay above every other screen. */
+    fun openBrowser(url: String, title: String = ""): Boolean {
+        if (activity == null) return false
+        runOnUi {
+            present(
+                key = "browser",
+                overlay = true,
+                onBack = { if (!GoodBrowserState.handleBack()) dismiss("browser") },
+            ) {
+                GoodBrowserScreen(url = url, initialTitle = title) { dismiss("browser") }
+            }
+        }
+        return true
+    }
+
     fun dismiss(key: String) {
         runOnUi {
             val index = entries.indexOfFirst { it.key == key }
@@ -131,14 +151,33 @@ private fun NativeHostRoot() {
 @Composable
 private fun NativeScreenHostRender() {
     val list = NativeScreenHost.entriesSnapshot()
-    list.forEachIndexed { index, entry ->
-        key(entry.key) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(index.toFloat()),
-            ) {
-                entry.content()
+    val base = list.lastOrNull { !it.overlay }
+    val overlays = list.filter { it.overlay }
+    Box(Modifier.fillMaxSize()) {
+        // Base tabs cross-fade instead of snapping, so the web store's
+        // loading underneath never shows as a hard cut.
+        AnimatedContent(
+            targetState = base,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(240)) togetherWith fadeOut(animationSpec = tween(160))
+            },
+            label = "goodBaseScreen",
+        ) { entry ->
+            if (entry != null) {
+                key(entry.key) {
+                    Box(Modifier.fillMaxSize()) { entry.content() }
+                }
+            }
+        }
+        overlays.forEachIndexed { index, entry ->
+            key(entry.key) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(1f + index.toFloat()),
+                ) {
+                    entry.content()
+                }
             }
         }
     }

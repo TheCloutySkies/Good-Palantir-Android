@@ -136,7 +136,7 @@ export default function MobileHome() {
             ))}
           </ul>
         ) : <p className="mob-card-text">No headlines yet.</p>}
-        <button type="button" className="mob-action" onClick={() => navigate('/news')}>All of GPN</button>
+        <button type="button" className="mob-action" onClick={() => navigate('/news')}>All of News</button>
       </section>
 
       <section className="mob-card">

@@ -14,7 +14,7 @@ import { createCommunityPin, deleteCommunityPin, subscribeCommunityPins, updateC
 import { getApiBase } from '../lib/homeBootstrap'
 import { getAoiFeatures, setAoiFeatures } from '../constants'
 import { fetchMilitaryAircraft } from '../services/newLayerFetchers'
-import { isNativeApp } from '../lib/nativePlatform'
+import { isAndroidNativeApp, isNativeApp } from '../lib/nativePlatform'
 import { takeMapsMode } from '../lib/mapsModeRequest'
 import { aircraftFamily, aircraftInfoRows, fetchAircraftPhoto, fetchAircraftRoute, fetchAircraftTrace } from '../lib/movementIcons'
 import { cachedSnapshot, loadSnapshot } from '../lib/snapshotClient'
@@ -445,6 +445,7 @@ export default function MobileMapsNative() {
     cameraTotal: 0,
     attribution: '',
     printRequest: 0,
+    openPin: false,
     webcams: [],
     hazards: [],
     places: [],
@@ -680,9 +681,17 @@ export default function MobileMapsNative() {
       } catch {
         if (!alive.current || myTicket !== ticket.current) return
         if (attempt === attempts - 1) {
-          push({ message: 'That layer is not answering right now. Move the map to try again.' })
+          push({
+            message: mode === 'webcams'
+              ? 'The webcam layer is not answering right now. Move the map to try again.'
+              : 'Flock is not answering right now. Move the map to try again.',
+          })
         } else {
-          push({ message: 'Flock is waking up. Trying again…' })
+          push({
+            message: mode === 'webcams'
+              ? 'Webcams are waking up. Trying again…'
+              : 'Flock is waking up. Trying again…',
+          })
         }
       }
     }
@@ -714,6 +723,22 @@ export default function MobileMapsNative() {
         sessionStorage.removeItem('supermap.native-map-focus')
       }
     } catch { /* private mode */ }
+
+    // Vault's Add place sets the web map's one-shot pin flag and opens Maps.
+    // The Android map is native, so hand that one request to it and clear the
+    // flag before anything else can read it.
+    if (isAndroidNativeApp()) {
+      try {
+        if (
+          sessionStorage.getItem('supermap.one-shot-pin') === '1'
+          || sessionStorage.getItem('supermap.vault-place') === '1'
+        ) {
+          sessionStorage.removeItem('supermap.one-shot-pin')
+          sessionStorage.removeItem('supermap.vault-place')
+          state.current.openPin = true
+        }
+      } catch { /* private mode */ }
+    }
 
     const stopPins = subscribeCommunityPins((rows) => {
       const myUser = userRef.current
