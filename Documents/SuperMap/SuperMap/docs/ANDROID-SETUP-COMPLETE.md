@@ -1,27 +1,33 @@
-# Good Palantir Android: v0.4 setup and checks
+# Good Palantir Android: v0.4 status and checks
 
-What is done, what is left, and how to check each part. Do the sections in order.
+What is done, what is still open, and how to check each part. Do the open
+sections in order.
 
 ---
 
-## 1. Workers: secrets added, confirm the next run passes
+## 1. Workers: secrets added, the new runs still fail
 
-The seven failing workers (Admin worker, ThreatFox enrichment, Person
-investigation, SpiderFoot passive scan, URLhaus enrichment, OpenOSINT passive
-scan, Firebase sweeper) failed on runs from 2026-12-21 02:23 to 02:40 UTC, which
-were before the repository secrets were added to `Good-Palantir-Android`. Trigger
-each worker once and read the new run:
+You added the repository secrets to `Good-Palantir-Android`. The push of `main`
+(`dd2b535`) ran the path-triggered workers once more at 2026-12-21 07:36 UTC,
+and they still failed:
 
-```bash
-for w in "Admin worker" "ThreatFox enrichment" "Person investigation" "SpiderFoot passive scan" "URLhaus enrichment" "OpenOSINT passive scan" "Firebase sweeper"; do
-  gh workflow run "$w" --repo TheCloutySkies/Good-Palantir-Android
-done
-gh run list --repo TheCloutySkies/Good-Palantir-Android --limit 10
-```
+| Run | Failing step |
+| --- | --- |
+| Firebase sweeper | Sweep expired media, album photos and drops |
+| Firebase storage audit | step log needs sign-in |
+| ThreatFox enrichment | Run the queued ThreatFox lookups |
+| URLhaus enrichment | step log needs sign-in |
+| Person investigation | Run the queued person lookups |
+| OpenOSINT passive scan | step log needs sign-in |
 
-If `gh` is missing: `brew install gh` then `gh auth login`.
+The workflow logs need a GitHub sign-in (the GitHub API says "Must have admin
+rights to Repository." for anonymous requests). Open one of the runs signed in
+and read the failing step:
 
-These are the secrets each workflow reads:
+https://github.com/TheCloutySkies/Good-Palantir-Android/actions/runs/50752621795/job/156612777876
+
+Open the **Annotations** panel to see the failed step quickly, then expand its
+log. These are the secrets each workflow reads:
 
 | Workflow | Secrets |
 | --- | --- |
@@ -50,10 +56,17 @@ The values must match the upstream `Good-Palantir` repository:
 | `ANDROID_KEY_PASSWORD` | Key password |
 | `GOOGLE_SERVICES_JSON` | `google-services.json` (raw JSON or base64), see section 4 |
 
-If a worker still fails, open its failing step in the run log and compare the
-message with the secret it reads above. A wrong `FIREBASE_SERVICE_ACCOUNT` value
-shows up as an invalid private key or a JSON parse error; a missing
-`FIREBASE_STORAGE_BUCKET` shows up as a bucket lookup error.
+The failing steps exit with code 1 in about a second, which is where the
+scripts check their settings first. The error line in the log names the
+problem (a missing variable, invalid JSON, or a private key error). Trigger
+each worker again after fixing:
+
+```bash
+for w in "Admin worker" "ThreatFox enrichment" "Person investigation" "SpiderFoot passive scan" "URLhaus enrichment" "OpenOSINT passive scan" "Firebase sweeper"; do
+  gh workflow run "$w" --repo TheCloutySkies/Good-Palantir-Android
+done
+gh run list --repo TheCloutySkies/Good-Palantir-Android --limit 10
+```
 
 The workflow action versions are already on `actions/checkout@v7` and
 `actions/setup-node@v7` (Node 24 runtime); the Node 20 deprecation warning is
@@ -61,43 +74,16 @@ gone. The scripts themselves still run on Node 20.
 
 ---
 
-## 2. Render API: set the Groq key and deploy the fixed API files
+## 2. Render API: the fixed API files are live, the Groq key is not set
 
-The live API at https://supermap-api.onrender.com still returns
-`"method": "digest", "fallback": true` with the old "strongest development in
-the current record" text. Two things are left.
+### 2a. The API files
 
-### 2a. Copy the fixed API files to the upstream repository
-
-Render builds the API from the upstream `Good-Palantir` repository. The two
-fixed files are `threatSummary.js` and `llmClient.js`. If a clone named
-`upstream-deploy` is in this project folder and its commit
-"Sharper Threat Summary prompt, fallback and web sources" is already made, one
-push finishes it:
-
-```bash
-cd /Users/cloutyskies/Good-Palantir-Android/upstream-deploy
-git status
-git push origin main
-```
-
-If you clone upstream yourself instead, copy the two files and commit them:
-
-```bash
-UPSTREAM="$HOME/Good-Palantir"
-ANDROID="$HOME/Good-Palantir-Android"
-
-cp "$ANDROID/Documents/SuperMap/situational-awareness-api/services/threatSummary.js" \
-   "$UPSTREAM/Documents/SuperMap/situational-awareness-api/services/threatSummary.js"
-cp "$ANDROID/Documents/SuperMap/situational-awareness-api/services/llmClient.js" \
-   "$UPSTREAM/Documents/SuperMap/situational-awareness-api/services/llmClient.js"
-
-cd "$UPSTREAM"
-git add Documents/SuperMap/situational-awareness-api/services/threatSummary.js \
-        Documents/SuperMap/situational-awareness-api/services/llmClient.js
-git commit -m "Sharper Threat Summary prompt, fallback and web sources"
-git push
-```
+The two fixed files (`threatSummary.js` and `llmClient.js`) were pushed to the
+upstream `Good-Palantir` repository on `main` (commit `804320b`, "Sharper
+Threat Summary prompt, fallback and web sources"), and Render redeployed from
+it. The live API now answers with the new fallback text from
+`threatSummary.js`, so the deploy is confirmed. The project repository has the
+same files.
 
 ### 2b. Set the key on Render
 
@@ -129,32 +115,27 @@ or the 28-call/24h budget.
 
 ## 3. v0.4 release
 
-The commit with all the Android work is on `main`, and the release is started by
-pushing a `release/v*` branch (the same trigger that built `v0.3`):
+The release is published:
+https://github.com/TheCloutySkies/Good-Palantir-Android/releases/tag/v0.4
 
-```bash
-cd /Users/cloutyskies/Good-Palantir-Android
-git switch -c release/v0.4
-git push -u origin release/v0.4
-git switch main
-```
+| Asset | Size |
+| --- | --- |
+| `good-palantir-0.4-android.apk` | 63.4 MB |
+| `good-palantir-0.4-wear.apk` | 5.0 MB |
 
-Or use the Actions button:
-https://github.com/TheCloutySkies/Good-Palantir-Android/actions/workflows/android-release.yml
-then **Run workflow** with version `v0.4`.
+The release notes say **Signing: release key from repository secrets**, so the
+Android signing secrets are working. Google Sign-In is not in this build
+(`Google Sign-In: not configured in this build; email and anonymous accounts
+work`); it comes after section 4 in the next release.
 
-Watch the run:
-https://github.com/TheCloutySkies/Good-Palantir-Android/actions/workflows/android-release.yml
+Install on the phone: tap `good-palantir-0.4-android.apk`, allow your browser
+to install unknown apps, then tap **Install**. Upgrading over `v0.3` works
+because the release signing key is in the repository secrets.
 
-When it is green, the release page has the APKs:
-https://github.com/TheCloutySkies/Good-Palantir-Android/releases
-(good-palantir-0.4-android.apk and good-palantir-0.4-wear.apk).
+The release was built from commit `dd2b535` on the `release/v0.4` branch, the
+same commit as `main`.
 
-Install on the phone: tap `good-palantir-0.4-android.apk`, allow your browser to
-install unknown apps, then tap **Install**. Upgrading over `v0.3` works because
-the release signing key is in the repository secrets.
-
-If the workflow fails and you need a local APK right now:
+If you need a local debug APK instead:
 
 ```bash
 cd /Users/cloutyskies/Good-Palantir-Android/Documents/SuperMap/SuperMap
@@ -162,10 +143,12 @@ npm ci
 npm run build:android
 npx cap sync android
 cd android
+JAVA_HOME="$HOME/Library/Application Support/FreeMilk/PCChats/4AF36721-7001-4A2E-BC82-7960607B5983/scratchpad/jdk21/Contents/Home" \
+ANDROID_HOME="$HOME/Library/Android/sdk" \
 ./gradlew :app:assembleDebug
 ```
 
-The local debug APK is at
+The debug APK is at
 `Documents/SuperMap/SuperMap/android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ---
@@ -198,7 +181,7 @@ gh secret set GOOGLE_SERVICES_JSON --repo TheCloutySkies/Good-Palantir-Android <
 
 9. In Firebase console, **Authentication** then **Sign-in method**, enable
    **Google** and choose a support email.
-10. The next APK release (v0.5) picks it up automatically: the workflow writes
+10. The next APK release picks it up automatically: the workflow writes
     `android/app/google-services.json`, Gradle applies
     `com.google.gms.google-services`, and the release notes say
     `Google Sign-In: packaged with Firebase`.
@@ -210,8 +193,8 @@ No app code change is needed. The button already calls the native
 
 ## 5. What to check in the new APK
 
-- **Setup saves:** reinstall or clear app data, run setup again, hide all but
-  two dashboard cards. Home shows only those two.
+- **Setup saves:** clear app data, run setup again, hide all but two dashboard
+  cards. Home shows only those two.
 - **PPN:** the PPN tab and button say PPN and open the native Android screen.
 - **News:** the first tab reads **Good Palantir News**; the search field and
   topic chips filter the stories; stories, videos and broadcasts open in the
@@ -238,25 +221,35 @@ No app code change is needed. The button already calls the native
 
 ## 6. Emulator checks so far
 
-Checked on the Pixel emulator with the debug build:
+Checked on the Pixel emulator with the debug build (`dd2b535`):
 
-- Center on me in Maps: after a mock location in Austin, the map moves from the
-  world view to Austin at street zoom.
-- Flock mode: the camera count reads 5 at street zoom and 449 zoomed out;
+- **Maps Center on me:** after a mock location in Austin, the map moves from
+  the world view to Austin at street zoom.
+- **Flock mode:** the camera count reads 5 at street zoom and 449 zoomed out;
   cluster bubbles show their counts (2 to 127 in the Texas view); the two
-  single cameras in that view draw their blue direction cones. A fix was made
-  during this pass: the cone source was never filled, because the feature push
-  used the wrong source id. It now fills `good-cones`.
-- Map sheet: map mode rows, base map grid, layers and saved areas all render
-  and the Flock row switches the mode.
-- PPN screen, in-app browser, News screen, Crime map and Offenders map were
-  checked on earlier builds of the same debug APK.
+  single cameras in that view draw their blue direction cones. A bug was fixed
+  during this pass: the cone source was never filled because the feature push
+  used the wrong source id (`good-cameras-cones` instead of `good-cones`).
+- **Map sheet:** map mode rows, base map grid, layers and saved areas all
+  render, and the Flock row switches the mode.
+- **News search and chips:** typing `ukraine` leaves 10 stories; Clear brings
+  back 120; Markets leaves 29 stories; Politics leaves none because the news
+  feed has no politics stories (its categories are general, business, weather,
+  technology, health and science). Refresh reloads the list.
+- **News tabs:** Videos lists videos marked "In-app browser", and a France 24
+  video opened in the in-app browser with a **Done** header; Broadcasts lists
+  Al Jazeera English, France 24 English, DW News, BBC News, CGTN Live, WION
+  and NDTV 24x7 with Watch live; X / OSINT lists the OSINT accounts.
+- **Earlier build:** PPN screen, in-app browser, News screen, Crime map and
+  Offenders map were checked on earlier builds of the same debug APK.
 
-Not checked yet on the emulator:
+Visual issue found, not fixed (visual changes wait for your OK): the News tab
+row clips its labels. `Good Palantir News` shows as `Good` and `X / OSINT`
+shows as `X /`.
+
+Not checked yet:
 
 - Batman Mode tabs and its header menu on the new workspace.
-- News search, topic filters, videos and broadcasts against a warm API.
 - Crime city card details and the offender location button.
-- The last build shows a white screen after reinstall until the app is closed
-  and opened again. It was not seen on the build before the cone fix; check it
-  on v0.4.
+- The app showed a white screen once right after the debug reinstall until it
+  was closed and opened again. Watch for it on v0.4.
