@@ -119,6 +119,34 @@ jobs:
             echo "GOOGLE_SIGNED=false" >> "$GITHUB_ENV"
           fi
 
+      # Print what the config holds (no secret values) so a bad file is visible
+      # in the run Summary without opening the build log.
+      - name: Check the Firebase Android config
+        if: env.GOOGLE_SIGNED == 'true'
+        working-directory: Documents/SuperMap/SuperMap
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          try:
+              cfg = json.load(open("android/app/google-services.json"))
+          except Exception as err:
+              print("- google-services.json does not parse:", err)
+              raise SystemExit(0)
+          info = cfg.get("project_info") or {}
+          print("- project_id:", info.get("project_id"))
+          clients = cfg.get("client") or []
+          print("- android clients:", len(clients))
+          for client in clients:
+              ci = client.get("client_info") or {}
+              pkg = (ci.get("android_client_info") or {}).get("package_name")
+              print("  - package:", pkg)
+              for oauth in client.get("oauth_client") or []:
+                  android = oauth.get("android_info") or {}
+                  print("    - oauth", oauth.get("client_id"), android.get("package_name") or "", android.get("certificate_hash") or "")
+          PY
+
       - name: Add release signing key when provided
         working-directory: Documents/SuperMap/SuperMap
         shell: bash
@@ -151,6 +179,7 @@ jobs:
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
           set -euo pipefail
+          exec > >(tee /tmp/apk-build.log) 2>&1
           chmod +x android/gradlew
           cd android
           if [ "$SIGNED" = "true" ]; then
@@ -175,6 +204,17 @@ jobs:
           cp wear/build/outputs/apk/debug/wear-debug.apk \
             "$GITHUB_WORKSPACE/$WEAR_APK"
           echo "WEAR_APK_FILE=$WEAR_APK" >> "$GITHUB_ENV"
+
+      - name: Report the APK build error
+        if: failure()
+        shell: bash
+        run: |
+          set +e
+          [ -f /tmp/apk-build.log ] || exit 0
+          grep -E "What went wrong|FAILURE:|Execution failed|error:|Caused by|No matching client|> Task .* FAILED" \
+            /tmp/apk-build.log | head -12 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
 
       - name: Write release notes
         shell: bash
