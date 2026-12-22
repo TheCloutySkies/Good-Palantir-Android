@@ -5,29 +5,25 @@ sections in order.
 
 ---
 
-## 1. Workers: secrets added, the new runs still fail
+## 1. Workers: all passing after FIREBASE_SERVICE_ACCOUNT was refreshed
 
-You added the repository secrets to `Good-Palantir-Android`. The push of `main`
-(`dd2b535`) ran the path-triggered workers once more at 2026-12-21 07:36 UTC,
-and they still failed:
+The workers failed because of the repository secrets. You refreshed
+`FIREBASE_SERVICE_ACCOUNT` on 2026-12-22, and the six push-triggered workers
+all passed at 03:56 UTC:
 
-| Run | Failing step |
+| Workflow | Result |
 | --- | --- |
-| Firebase sweeper | Sweep expired media, album photos and drops |
-| Firebase storage audit | step log needs sign-in |
-| ThreatFox enrichment | Run the queued ThreatFox lookups |
-| URLhaus enrichment | step log needs sign-in |
-| Person investigation | Run the queued person lookups |
-| OpenOSINT passive scan | step log needs sign-in |
+| Firebase sweeper | success |
+| Firebase storage audit | success |
+| ThreatFox enrichment | success |
+| URLhaus enrichment | success |
+| Person investigation | success |
+| OpenOSINT passive scan | success |
 
-The workflow logs need a GitHub sign-in (the GitHub API says "Must have admin
-rights to Repository." for anonymous requests). Open one of the runs signed in
-and read the failing step:
-
-https://github.com/TheCloutySkies/Good-Palantir-Android/actions/runs/50752621795/job/156612777876
-
-Open the **Annotations** panel to see the failed step quickly, then expand its
-log. These are the secrets each workflow reads:
+Admin worker and SpiderFoot passive scan have no push trigger. They read the
+same `FIREBASE_SERVICE_ACCOUNT` and `FIREBASE_PROJECT_ID`, so they pass on
+their next scheduled run, or run them from the Actions page (Run workflow) to
+confirm. These are the secrets each workflow reads:
 
 | Workflow | Secrets |
 | --- | --- |
@@ -56,10 +52,9 @@ The values must match the upstream `Good-Palantir` repository:
 | `ANDROID_KEY_PASSWORD` | Key password |
 | `GOOGLE_SERVICES_JSON` | `google-services.json` (raw JSON or base64), see section 4 |
 
-The failing steps exit with code 1 in about a second, which is where the
-scripts check their settings first. The error line in the log names the
-problem (a missing variable, invalid JSON, or a private key error). Trigger
-each worker again after fixing:
+`FIREBASE_SERVICE_ACCOUNT` must be the raw service-account JSON (it starts with
+`{`); a base64 value or a re-quoted copy makes the scripts exit after about a
+second. Trigger each worker again after a secret change:
 
 ```bash
 for w in "Admin worker" "ThreatFox enrichment" "Person investigation" "SpiderFoot passive scan" "URLhaus enrichment" "OpenOSINT passive scan" "Firebase sweeper"; do
@@ -154,6 +149,10 @@ The debug APK is at
 ---
 
 ## 4. Google Sign-In (after v0.4 is installed)
+
+`GOOGLE_SERVICES_JSON` was added to the repository secrets on 2026-12-22, so
+step 8 below is done. The rest is the Firebase Android app, its fingerprints,
+the enabled Google provider and the next APK release.
 
 1. Open https://console.firebase.google.com/project/good-palantir/settings/general
 2. Scroll to **Your apps**, click **Add app** then **Android**.
