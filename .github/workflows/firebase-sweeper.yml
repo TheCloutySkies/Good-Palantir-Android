@@ -42,3 +42,4 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
           FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
         run: node scripts/firebase-sweeper.mjs
+# Re-run after the repository secrets were refreshed.
