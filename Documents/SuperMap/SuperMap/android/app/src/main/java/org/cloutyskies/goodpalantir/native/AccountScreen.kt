@@ -741,7 +741,7 @@ fun AccountScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
             )
         },
         bottomBar = {
-            GoodTabBar(selectedId = "") { selected ->
+            GoodTabBar(selectedId = "settings") { selected ->
                 onAction(JSONObject().put("type", "go").put("path", selected.path))
             }
         },
@@ -790,6 +790,9 @@ fun AccountScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                 }
                 "privacy" -> PrivacyPanel(raw, onAction)
             }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            GoodAppUpdateCard()
         }
     }
 }

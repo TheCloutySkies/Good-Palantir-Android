@@ -55,7 +55,7 @@ const MobileMaps = lazy(() => import('./MobileMaps'))
 const NEWS_VIEWS = [
   { view: 'news-feeds', label: 'Good Palantir News', path: '/news' },
   { view: 'recent-videos', label: 'Videos', path: '/news/videos' },
-  { view: 'osint-x', label: 'X / OSINT', path: '/news/x' },
+  { view: 'osint-x', label: 'X Posts', path: '/news/x' },
   { view: 'broadcasts', label: 'Broadcasts', path: '/news/broadcasts' },
 ]
 
@@ -229,7 +229,7 @@ export default function MobileApp() {
       'print-map': 'Print map',
       'news-feeds': 'Good Palantir News',
       'recent-videos': 'Recent videos',
-      'osint-x': 'X / OSINT',
+      'osint-x': 'X Posts',
       broadcasts: 'Broadcasts',
       'search-results': 'Search',
       handover: 'Handover',

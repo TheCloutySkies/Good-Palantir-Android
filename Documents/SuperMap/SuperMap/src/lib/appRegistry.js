@@ -69,7 +69,7 @@ export const DOORS = Object.freeze([
   { id: 'thielbot', title: 'ThielBot', path: '/thielbot', aliases: ['/strategic', '/situation'], mode: APP_MODES.BATMAN },
   { id: 'news-feeds', title: 'News', path: '/news', aliases: ['/news/osint'], mode: APP_MODES.FEEDS },
   { id: 'recent-videos', title: 'Recent videos', path: '/news/videos', aliases: [], mode: APP_MODES.FEEDS },
-  { id: 'osint-x', title: 'X / OSINT', path: '/news/x', aliases: [], mode: APP_MODES.FEEDS },
+  { id: 'osint-x', title: 'X Posts', path: '/news/x', aliases: [], mode: APP_MODES.FEEDS },
   { id: 'broadcasts', title: 'Broadcasts', path: '/news/broadcasts', aliases: [], mode: APP_MODES.FEEDS },
   { id: 'tools', title: 'Tools/Resources', path: '/tools', aliases: ['/resources'], mode: APP_MODES.TOOLS },
   { id: 'forensics', title: 'Forensics', path: '/forensics', aliases: [], mode: APP_MODES.TOOLS },

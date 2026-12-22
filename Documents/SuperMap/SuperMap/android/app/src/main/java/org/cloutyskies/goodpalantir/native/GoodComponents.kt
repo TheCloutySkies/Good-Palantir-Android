@@ -408,41 +408,7 @@ fun GoodSearchField(
     )
 }
 
-@Composable
-fun GoodTabBar(selectedId: String, onSelect: (GoodTabDefinition) -> Unit) {
-    val tabs = GoodPrefs.tabDefinitions()
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 0.dp,
-        // GoodScreen already keeps the bottom bar above the gesture bar.
-        windowInsets = WindowInsets(0, 0, 0, 0),
-    ) {
-        tabs.forEach { tab ->
-            val on = tab.id == selectedId
-            NavigationBarItem(
-                selected = on,
-                onClick = { onSelect(tab) },
-                icon = { Text(tab.symbol, fontSize = goodSp(19f), fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) },
-                label = {
-                    Text(
-                        tab.barTitle,
-                        fontSize = goodSp(10f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-                alwaysShowLabel = true,
-            )
-        }
-    }
-}
+/** GoodTabBar lives in GoodAllScreens.kt with the All screens grid. */
 
 /**
  * Links leave the app through Chrome Custom Tabs, keeping the Good Palantir

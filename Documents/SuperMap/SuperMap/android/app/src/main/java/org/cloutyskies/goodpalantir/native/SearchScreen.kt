@@ -113,6 +113,11 @@ fun SearchScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                 },
             )
         },
+        bottomBar = {
+            GoodTabBar(selectedId = "") { tab ->
+                GoodRoutes.route(JSONObject().put("path", tab.path))
+            }
+        },
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 8.dp)) {
             GoodSearchField(

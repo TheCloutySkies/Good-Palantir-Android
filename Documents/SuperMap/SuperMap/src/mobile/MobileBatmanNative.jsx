@@ -112,7 +112,7 @@ function plainReports(rows) {
 function plainRecords(uid) {
   try {
     const index = getDiscoveryIndex({ userUid: uid, force: true })
-    return (index.records || []).slice(0, 900).map((row) => ({
+    return (index.records || []).slice(0, 3000).map((row) => ({
       id: row.id,
       kind: row.kind,
       title: row.title || 'Untitled',

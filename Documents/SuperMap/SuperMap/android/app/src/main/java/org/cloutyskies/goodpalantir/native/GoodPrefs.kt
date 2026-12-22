@@ -14,10 +14,16 @@ import org.json.JSONObject
  *
  * Keys mirror GoodLayoutPrefs.swift so a layout exported by the iPhone can be
  * imported here and the same layout object can be sent back to the web shell.
+ * The bottom bar is the visitor's own: up to four side tabs (two either side
+ * of the fixed raised All screens button), changed from setup or from the All
+ * screens grid.
  */
 object GoodPrefs {
     private const val STORE = "goodpalantir.native"
     private const val TABS_KEY = "goodpalantir.native.tabs.v1"
+    private const val SIDE_TABS_KEY = "goodpalantir.native.sideTabs.v1"
+    private const val APP_ORDER_KEY = "goodpalantir.native.appOrder.v1"
+    private const val HIDDEN_APPS_KEY = "goodpalantir.native.hiddenApps.v1"
     private const val CARDS_KEY = "goodpalantir.native.cards.v1"
     private const val HIDDEN_KEY = "goodpalantir.native.hiddenCards.v1"
     private const val THEME_KEY = "goodpalantir.native.theme.v1"
@@ -26,8 +32,11 @@ object GoodPrefs {
     private const val SEEN_KEY = "goodpalantir.customize.seen.v1"
 
     const val DEFAULT_ACCENT = "#0A84FF"
-    private val ALL_TABS = listOf("home", "maps", "news", "crime", "batman", "thielbot", "ppn", "tools", "settings")
-    private val OPTIONAL_TABS = listOf("maps", "news", "crime", "batman", "thielbot", "ppn", "tools")
+    const val MAX_SIDE_TABS = 4
+
+    /** The four side slots a new phone starts with, two either side of All. */
+    val DEFAULT_SIDE_TABS = listOf("home", "maps", "news", "batman")
+    private val ALL_TAB_IDS = listOf("home", "maps", "news", "crime", "batman", "thielbot", "ppn", "tools", "settings")
     private val ALL_CARDS = listOf(
         "threatSummary", "quickActions", "messages", "counts", "headlines", "earthquakes", "marketsEconomy",
     )
@@ -38,7 +47,11 @@ object GoodPrefs {
         private set
     var textSize by mutableStateOf("normal")
         private set
-    var tabs by mutableStateOf(listOf("home", "maps", "news", "batman", "settings"))
+    var sideTabs by mutableStateOf(DEFAULT_SIDE_TABS)
+        private set
+    var appOrder by mutableStateOf(ALL_TAB_IDS)
+        private set
+    var hiddenApps by mutableStateOf(emptySet<String>())
         private set
     var cards by mutableStateOf(ALL_CARDS)
         private set
@@ -58,7 +71,12 @@ object GoodPrefs {
         textSize = store.getString(TEXT_SIZE_KEY, "normal")?.takeIf { it in listOf("small", "normal", "large") } ?: "normal"
         accent = normalizeAccent(store.getString(ACCENT_KEY, DEFAULT_ACCENT))
         customizeSeen = store.getBoolean(SEEN_KEY, false)
-        tabs = sanitizeTabs(parseStringList(store.getString(TABS_KEY, null)) ?: listOf("home", "maps", "news", "batman", "settings"))
+        appOrder = sanitizeAppOrder(parseStringList(store.getString(APP_ORDER_KEY, null)))
+        hiddenApps = sanitizeHiddenApps(parseStringList(store.getString(HIDDEN_APPS_KEY, null))?.toSet() ?: emptySet(), appOrder)
+        // Older builds saved the bar in tabs.v1; iPhone layouts call it sideTabs.
+        val storedSide = parseStringList(store.getString(SIDE_TABS_KEY, null))
+            ?: parseStringList(store.getString(TABS_KEY, null))
+        sideTabs = sanitizeSideTabs(storedSide)
         cards = sanitizeCards(parseStringList(store.getString(CARDS_KEY, null)) ?: ALL_CARDS)
         hiddenCards = sanitizeHidden(parseStringList(store.getString(HIDDEN_KEY, null))?.toSet() ?: emptySet(), cards)
     }
@@ -67,6 +85,9 @@ object GoodPrefs {
         val text = value?.trim()?.uppercase() ?: return DEFAULT_ACCENT
         return if (Regex("^#[0-9A-F]{6}$").matches(text)) text else DEFAULT_ACCENT
     }
+
+    /** Old installs called PPN "bulletin"; the door is the same one. */
+    private fun migrate(id: String): String = if (id == "bulletin") "ppn" else id
 
     private fun parseStringList(raw: String?): List<String>? {
         if (raw.isNullOrBlank()) return null
@@ -78,17 +99,35 @@ object GoodPrefs {
         }
     }
 
-    private fun sanitizeTabs(raw: List<String>): List<String> {
+    private fun sanitizeSideTabs(raw: List<String>?): List<String> {
+        if (raw == null) return DEFAULT_SIDE_TABS
         val picked = mutableListOf<String>()
         for (rawId in raw) {
-            // Older builds stored the social tab as "bulletin".
-            val id = if (rawId == "bulletin") "ppn" else rawId
-            if (id in OPTIONAL_TABS && id !in picked) {
+            val id = migrate(rawId)
+            if (id in ALL_TAB_IDS && id !in picked) {
                 picked.add(id)
-                if (picked.size >= 3) break
+                if (picked.size >= MAX_SIDE_TABS) break
             }
         }
-        return listOf("home") + picked + listOf("settings")
+        return if (picked.isEmpty()) DEFAULT_SIDE_TABS else picked
+    }
+
+    private fun sanitizeAppOrder(raw: List<String>?): List<String> {
+        val out = mutableListOf<String>()
+        if (raw != null) {
+            for (rawId in raw) {
+                val id = migrate(rawId)
+                if (id in ALL_TAB_IDS && id !in out) out.add(id)
+            }
+        }
+        for (id in ALL_TAB_IDS) if (id !in out) out.add(id)
+        return out
+    }
+
+    private fun sanitizeHiddenApps(raw: Set<String>, order: List<String>): Set<String> {
+        val hidden = raw.map { migrate(it) }.filter { it in order }.toMutableSet()
+        if (hidden.size >= order.size && order.isNotEmpty()) hidden.remove(order.first())
+        return hidden
     }
 
     private fun sanitizeCards(raw: List<String>): List<String> {
@@ -107,7 +146,10 @@ object GoodPrefs {
     private fun save() {
         val store = prefs ?: return
         store.edit()
-            .putString(TABS_KEY, JSONArray(tabs).toString())
+            .putString(TABS_KEY, JSONArray(sideTabs).toString())
+            .putString(SIDE_TABS_KEY, JSONArray(sideTabs).toString())
+            .putString(APP_ORDER_KEY, JSONArray(appOrder).toString())
+            .putString(HIDDEN_APPS_KEY, JSONArray(hiddenApps.toList()).toString())
             .putString(CARDS_KEY, JSONArray(cards).toString())
             .putString(HIDDEN_KEY, JSONArray(hiddenCards.toList()).toString())
             .putString(THEME_KEY, theme)
@@ -154,7 +196,10 @@ object GoodPrefs {
 
     fun exportLayout(): JSObject {
         return JSObject()
-            .put("tabs", JSONArray(tabs))
+            .put("tabs", JSONArray(sideTabs))
+            .put("sideTabs", JSONArray(sideTabs))
+            .put("appOrder", JSONArray(appOrder))
+            .put("hiddenApps", JSONArray(hiddenApps.toList()))
             .put("cards", JSONArray(cards))
             .put("hiddenCards", JSONArray(hiddenCards.toList()))
             .put("theme", theme)
@@ -165,22 +210,43 @@ object GoodPrefs {
     fun applyLayout(raw: JSONObject?): Boolean {
         if (raw == null) return false
         var changed = false
-        raw.optJSONArray("tabs")?.let { arr ->
-            val next = sanitizeTabs((0 until arr.length()).mapNotNull { arr.optString(it).takeIf { v -> v.isNotBlank() } })
-            if (next != tabs) {
-                tabs = next
+        fun listOfArray(arr: JSONArray?): List<String>? {
+            if (arr == null) return null
+            return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { v -> v.isNotBlank() } }
+        }
+        val incomingSide = listOfArray(raw.optJSONArray("sideTabs")) ?: listOfArray(raw.optJSONArray("tabs"))
+        if (incomingSide != null) {
+            val next = sanitizeSideTabs(incomingSide)
+            if (next != sideTabs) {
+                sideTabs = next
+                changed = true
+            }
+        }
+        raw.optJSONArray("appOrder")?.let { arr ->
+            val next = sanitizeAppOrder(listOfArray(arr))
+            if (next != appOrder) {
+                appOrder = next
+                hiddenApps = sanitizeHiddenApps(hiddenApps, next)
+                changed = true
+            }
+        }
+        raw.optJSONArray("hiddenApps")?.let { arr ->
+            val incoming = (listOfArray(arr) ?: emptyList()).toSet()
+            val next = sanitizeHiddenApps(incoming, appOrder)
+            if (next != hiddenApps) {
+                hiddenApps = next
                 changed = true
             }
         }
         raw.optJSONArray("cards")?.let { arr ->
-            val next = sanitizeCards((0 until arr.length()).mapNotNull { arr.optString(it).takeIf { v -> v.isNotBlank() } })
+            val next = sanitizeCards(listOfArray(arr) ?: emptyList())
             if (next != cards) {
                 cards = next
                 changed = true
             }
         }
         raw.optJSONArray("hiddenCards")?.let { arr ->
-            val incoming = (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.toSet()
+            val incoming = (listOfArray(arr) ?: emptyList()).toSet()
             val next = sanitizeHidden(incoming, cards)
             if (next != hiddenCards) {
                 hiddenCards = next
@@ -211,15 +277,67 @@ object GoodPrefs {
         return changed
     }
 
-    fun tabDefinitions(): List<GoodTabDefinition> = tabs.mapNotNull { id -> GoodTabs.firstOrNull { it.id == id } }
+    /** The side slots in order, up to four, two either side of the All button. */
+    fun sideTabDefinitions(): List<GoodTabDefinition> =
+        sideTabs.mapNotNull { id -> GoodTabs.firstOrNull { it.id == id } }
+
+    /** Every app in the All screens grid order. */
+    fun appDefinitions(): List<GoodTabDefinition> =
+        appOrder.mapNotNull { id -> GoodTabs.firstOrNull { it.id == id } }
+
+    fun visibleAppDefinitions(): List<GoodTabDefinition> =
+        appDefinitions().filter { it.id !in hiddenApps }
+
+    fun hiddenAppDefinitions(): List<GoodTabDefinition> =
+        appDefinitions().filter { it.id in hiddenApps }
 
     fun visibleCards(): List<String> = cards.filter { it !in hiddenCards }
 
-    fun toggleOptionalTab(id: String) {
-        if (id !in OPTIONAL_TABS) return
-        val picked = tabs.filter { it != "home" && it != "settings" }.toMutableList()
-        if (id in picked) picked.remove(id) else if (picked.size < 3) picked.add(id)
-        tabs = listOf("home") + picked + listOf("settings")
+    /**
+     * Put a tab on the bottom bar or take it off. The bar holds four side
+     * tabs, two either side of the raised All button.
+     */
+    fun toggleSideTab(id: String) {
+        if (id !in ALL_TAB_IDS) return
+        val picked = sideTabs.toMutableList()
+        if (id in picked) {
+            picked.remove(id)
+            if (picked.isEmpty()) picked.add(DEFAULT_SIDE_TABS.first())
+        } else if (picked.size < MAX_SIDE_TABS) {
+            picked.add(id)
+        } else {
+            return
+        }
+        sideTabs = picked
+        save()
+        onLayoutChanged?.invoke()
+    }
+
+    fun toggleHiddenApp(id: String) {
+        if (id !in ALL_TAB_IDS) return
+        val next = hiddenApps.toMutableSet()
+        if (id in next) {
+            next.remove(id)
+        } else {
+            val visible = appOrder.count { it !in next }
+            if (visible <= 1) return
+            next.add(id)
+        }
+        hiddenApps = next
+        save()
+        onLayoutChanged?.invoke()
+    }
+
+    /** Move an app one place earlier or later in the All screens grid. */
+    fun moveApp(id: String, delta: Int) {
+        val order = appOrder.toMutableList()
+        val index = order.indexOf(id)
+        if (index < 0) return
+        val target = index + delta
+        if (target < 0 || target >= order.size) return
+        order.removeAt(index)
+        order.add(target, id)
+        appOrder = order
         save()
         onLayoutChanged?.invoke()
     }
@@ -244,8 +362,17 @@ object GoodPrefs {
         onLayoutChanged?.invoke()
     }
 
+    /** Back to the four default side tabs. */
     fun resetTabs() {
-        tabs = listOf("home", "maps", "news", "batman", "settings")
+        sideTabs = DEFAULT_SIDE_TABS
+        save()
+        onLayoutChanged?.invoke()
+    }
+
+    /** Back to the default grid: every app, in the default order. */
+    fun resetApps() {
+        appOrder = ALL_TAB_IDS
+        hiddenApps = emptySet()
         save()
         onLayoutChanged?.invoke()
     }

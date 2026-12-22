@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -77,7 +78,6 @@ private val CARD_LABELS = mapOf(
     "marketsEconomy" to "Markets & Economy",
 )
 
-private val OPTIONAL_TAB_LABELS = GoodTabs.filter { it.id != "home" && it.id != "settings" }
 
 /** First-run presentation: the flow overlays the web view and closes once setup ends. */
 object GoodFirstRun {
@@ -178,13 +178,8 @@ fun GoodCustomizeFlow(onFinish: () -> Unit) {
     }
 
     fun finish(skip: Boolean) {
-        if (skip) {
-            prefs.resetTabs()
-            prefs.resetCards()
-            prefs.setTheme("dark")
-            prefs.setTextSize("normal")
-            prefs.setAccent(prefs.DEFAULT_ACCENT)
-        }
+        // Skip keeps what has been chosen so far: closing setup must never
+        // undo the tabs, cards or look that were just picked.
         onFinish()
     }
 
@@ -415,28 +410,33 @@ private fun LookPage() {
 
 @Composable
 private fun TabsPage() {
-    val picked = GoodPrefs.tabs.filter { it != "home" && it != "settings" }
+    val picked = GoodPrefs.sideTabs
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Choose your tabs", fontWeight = FontWeight.Bold, fontSize = goodSp(28f))
         Text(
-            "Home and Settings stay pinned. Pick up to three more for the bottom bar. You can change this later from the Tabs button on the dashboard.",
+            "Pick up to four for the bottom bar, two either side of the All button in the middle. The All button always opens every screen. You can change this later from the Edit button in the All screens grid.",
             fontSize = goodSp(14f),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OPTIONAL_TAB_LABELS.forEach { tab ->
+        GoodTabs.forEach { tab ->
             val on = picked.contains(tab.id)
-            val full = !on && picked.size >= 3
+            val full = !on && picked.size >= GoodPrefs.MAX_SIDE_TABS
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !full) { GoodPrefs.toggleOptionalTab(tab.id) },
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !full) { GoodPrefs.toggleSideTab(tab.id) },
             ) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(tab.symbol, fontSize = goodSp(17f), color = MaterialTheme.colorScheme.primary)
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(
+                        imageVector = goodTabIcon(tab.id),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
                     Text(tab.title, fontWeight = FontWeight.SemiBold, fontSize = goodSp(14.5f), modifier = Modifier.weight(1f))
                     Text(
                         when {
-                            on -> "On"
+                            on -> "On bar"
                             full -> "Full"
                             else -> "Off"
                         },
@@ -446,7 +446,11 @@ private fun TabsPage() {
                 }
             }
         }
-        Text("Pinned: Home · Settings", fontSize = goodSp(12f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "${picked.size} of ${GoodPrefs.MAX_SIDE_TABS} side tabs on the bar. The All button stays in the middle.",
+            fontSize = goodSp(12f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -561,22 +565,40 @@ private fun ReadyPage(areaSaved: Boolean) {
         }
         Text("You're ready", fontWeight = FontWeight.Bold, fontSize = goodSp(30f))
         Text(
-            "Your phone is set up. The pencil at the bottom of the dashboard changes the cards, the Tabs button there changes the bottom bar, and Settings keeps the rest of your account.",
+            "Your phone is set up. The pencil at the bottom of the dashboard changes the cards, the All button in the middle of the bottom bar opens every screen and its Edit button changes the bottom bar, and Settings keeps the rest of your account.",
             fontSize = goodSp(14.5f),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(vertical = 4.dp)) {
-                GoodPrefs.tabDefinitions().forEach { tab ->
+                GoodPrefs.sideTabDefinitions().forEach { tab ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(tab.symbol, fontSize = goodSp(15f), color = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            imageVector = goodTabIcon(tab.id),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
                         Text(tab.title, fontWeight = FontWeight.Medium, fontSize = goodSp(14.5f), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (tab.id == "home" || tab.id == "settings") GoodPill(text = "Pinned")
                     }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = GoodIcons.AllScreens,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text("All screens", fontWeight = FontWeight.Medium, fontSize = goodSp(14.5f), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    GoodPill(text = "Center button")
                 }
             }
         }

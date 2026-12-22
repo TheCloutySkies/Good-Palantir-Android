@@ -234,6 +234,11 @@ fun BatmanScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                 trailing = { GoodBarButton("✓", "Done") { onClose() } },
             )
         },
+        bottomBar = {
+            GoodTabBar(selectedId = "batman") { tab ->
+                GoodRoutes.route(JSONObject().put("path", tab.path))
+            }
+        },
     ) {
         val notice = raw.obj("notice")
         val noticeSeq = notice?.num("seq")?.toInt() ?: 0

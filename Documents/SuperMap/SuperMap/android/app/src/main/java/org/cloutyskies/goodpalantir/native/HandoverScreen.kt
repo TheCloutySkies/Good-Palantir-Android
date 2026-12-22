@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import java.io.File
+import org.json.JSONObject
 
 private fun shareHandover(context: Context, title: String, text: String) {
     val name = if (title.lowercase().endsWith(".md")) title.lowercase() else "handover.md"
@@ -88,6 +89,11 @@ fun HandoverScreen(onClose: () -> Unit) {
                     GoodBarButton("⤴", "Share the handover note") { shareHandover(context, title, text) }
                 },
             )
+        },
+        bottomBar = {
+            GoodTabBar(selectedId = "tools") { tab ->
+                GoodRoutes.route(JSONObject().put("path", tab.path))
+            }
         },
     ) {
         LazyColumn(

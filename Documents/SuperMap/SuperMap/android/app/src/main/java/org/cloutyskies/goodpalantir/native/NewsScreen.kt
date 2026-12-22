@@ -51,7 +51,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val NEWS_TABS = listOf("Good Palantir News", "Videos", "X / OSINT", "Broadcasts")
+private val NEWS_TABS = listOf("Good Palantir News", "Videos", "X Posts", "Broadcasts")
 
 private val NEWS_CATEGORIES = listOf(
     "all" to "All topics",
@@ -202,7 +202,7 @@ fun NewsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                 )
             },
             bottomBar = {
-                GoodTabBar(selectedId = "") { selected ->
+                GoodTabBar(selectedId = "news") { selected ->
                     send(JSONObject().put("type", "go").put("path", selected.path))
                 }
             },

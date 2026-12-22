@@ -145,6 +145,11 @@ fun ToolsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                 },
             )
         },
+        bottomBar = {
+            GoodTabBar(selectedId = "tools") { tab ->
+                GoodRoutes.route(JSONObject().put("path", tab.path))
+            }
+        },
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(10.dp))

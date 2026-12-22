@@ -222,6 +222,11 @@ fun ThielBotScreen(onClose: () -> Unit) {
                 },
             )
         },
+        bottomBar = {
+            GoodTabBar(selectedId = "thielbot") { tab ->
+                GoodRoutes.route(JSONObject().put("path", tab.path))
+            }
+        },
     ) {
         LazyColumn(
             state = listState,

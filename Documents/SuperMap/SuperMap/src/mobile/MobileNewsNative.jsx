@@ -12,6 +12,7 @@ import axios from 'axios'
 import { getApiBase } from '../lib/homeBootstrap'
 import { dedupeStories } from '../lib/storyDedupe'
 import { isNativeApp } from '../lib/nativePlatform'
+import { loadSnapshot } from '../lib/snapshotClient'
 
 const GoodPhone = registerPlugin('GoodPhone')
 const API_BASE = getApiBase()
@@ -121,12 +122,39 @@ export default function MobileNewsNative() {
   const load = useCallback(async (refresh = false) => {
     push({ ...cache.current, state: 'loading', note: refresh ? 'Refreshing the wire' : '' })
     try {
-      const [news, intel, xPosts, videos] = await Promise.all([
-        axios.get(`${API_BASE}/api/news`, { params: refresh ? { refresh: '1' } : {}, timeout: 15000 }).catch(() => null),
-        axios.get(`${API_BASE}/api/osint`, { timeout: 15000 }).catch(() => null),
-        axios.get(`${API_BASE}/api/osint-x`, { params: { limit: 80 }, timeout: 15000 }).catch(() => null),
-        axios.get(`${API_BASE}/api/feeds/videos`, { params: refresh ? { refresh: '1' } : {}, timeout: 15000 }).catch(() => null),
-      ])
+      // One retry before giving up: a Render instance that is still waking can
+      // fail the first call and answer the next.
+      const fetchWire = async () => {
+        const first = await Promise.all([
+          axios.get(`${API_BASE}/api/news`, { params: refresh ? { refresh: '1' } : {}, timeout: 15000 }).catch(() => null),
+          axios.get(`${API_BASE}/api/osint`, { timeout: 15000 }).catch(() => null),
+          axios.get(`${API_BASE}/api/osint-x`, { params: { limit: 80 }, timeout: 15000 }).catch(() => null),
+          axios.get(`${API_BASE}/api/feeds/videos`, { params: refresh ? { refresh: '1' } : {}, timeout: 15000 }).catch(() => null),
+        ])
+        const missed = !first[0]?.data && !first[2]?.data
+        if (!missed) return first
+        await new Promise((resolve) => setTimeout(resolve, 1800))
+        const second = await Promise.all([
+          axios.get(`${API_BASE}/api/news`, { params: refresh ? { refresh: '1' } : {}, timeout: 20000 }).catch(() => null),
+          axios.get(`${API_BASE}/api/osint`, { timeout: 20000 }).catch(() => null),
+          axios.get(`${API_BASE}/api/osint-x`, { params: { limit: 80 }, timeout: 20000 }).catch(() => null),
+          axios.get(`${API_BASE}/api/feeds/videos`, { params: refresh ? { refresh: '1' } : {}, timeout: 20000 }).catch(() => null),
+        ])
+        return first.map((row, index) => (row?.data ? row : (second[index] || row)))
+      }
+      let [news, intel, xPosts, videos] = await fetchWire()
+      // Still nothing: the collector's published snapshot is a CDN file, not the
+      // API, so the wire answers even while Render is asleep.
+      if (!news?.data || !xPosts?.data) {
+        const [snapNews, snapX, snapVideos] = await Promise.all([
+          news?.data ? null : loadSnapshot('news').catch(() => null),
+          xPosts?.data ? null : loadSnapshot('osint-x').catch(() => null),
+          videos?.data ? null : loadSnapshot('videos').catch(() => null),
+        ])
+        if (snapNews) news = { data: snapNews }
+        if (snapX) xPosts = { data: snapX }
+        if (snapVideos) videos = { data: snapVideos }
+      }
       const merged = dedupeStories([...toStories(news?.data), ...toStories(intel?.data)])
         .map(plainStory)
         .filter((row) => row.title && (row.url || row.summary))

@@ -14,6 +14,7 @@ import org.cloutyskies.goodpalantir.native.GoodPhonePlugin
 import org.cloutyskies.goodpalantir.native.GoodPip
 import org.cloutyskies.goodpalantir.native.GoodRoutes
 import org.cloutyskies.goodpalantir.native.GoodShareTarget
+import org.cloutyskies.goodpalantir.native.GoodUpdates
 import org.cloutyskies.goodpalantir.native.GoodWork
 import org.cloutyskies.goodpalantir.native.NativeScreenHost
 import org.cloutyskies.goodpalantir.native.OfflineStore
@@ -29,6 +30,7 @@ class MainActivity : BridgeActivity() {
         OfflineStore.init(this)
         GoodNotifications.ensureChannels(this)
         GoodWork.schedule(this)
+        GoodUpdates.onLaunch(this)
         // Deep links, widget taps and quick actions arrive as goodpalantir://open?path=...
         GoodRoutes.handleIntent(intent)
         // The Android share sheet sends links, text and photos into the app.

@@ -264,3 +264,66 @@ shows as `X /`.
 
 Open note: the app showed a white screen once right after the debug reinstall
 until it was closed and opened again. Watch for it on v0.4.
+
+---
+
+## 7. v0.6 work: auto update, the new bottom bar, the Firebase cache and the backlog
+
+**Auto update (Android).** On launch the app asks GitHub for the latest release,
+at most once a day and only on Wi-Fi; Settings also has a Check for updates
+button. A newer release shows a card on Home with its notes and Download and
+Later; Download fetches the APK with DownloadManager, a notification says when
+it is ready, and tapping it opens the system installer (Android asks to allow
+"install unknown apps" the first time). `GoodUpdates.kt` holds this, the
+manifest adds `REQUEST_INSTALL_PACKAGES`, and the GitHub API allows 60 checks
+an hour without a token, so one a day is well inside it.
+
+**Bottom bar.** Up to four side tabs around a fixed raised All button (default
+Home, Maps | All | News, Batman), drawn with real icons (`GoodIcons.kt`)
+instead of text glyphs. The setup's Tabs page picks any four tabs and no
+longer resets to the default when the flow is skipped or closed. The All
+button opens the All screens grid on every native screen: the page behind goes
+out of focus (a real window blur on Android 12 and up, a dark scrim on older
+phones), then the cards spring out from the bottom with a 22 ms stagger, after
+GoodAllScreensSheet.swift. Edit shows the iPhone's tools: arrows to reorder,
+Bar to add or remove a tab on the bottom bar, Hide to keep an app out of the
+grid.
+
+**X Posts.** The News tab, the title map and the web registry now say X Posts
+instead of X / OSINT, which clipped on the APK.
+
+**API: 15 minute Firebase cache.** Every 15 minutes the API saves what the app
+loads (the api-cache namespaces, the threat summary, MediaStack and keyword
+tags) into one file, `cache/bundle.json`, in the Firebase Storage bucket,
+replacing the old one. A restarted or woken instance reads that file first on
+boot, then the hourly snapshot tarball as the backup, so it answers with real
+data before any catch-up job runs. It is on only when the Render environment
+has the service account:
+
+| Render variable | Value |
+| --- | --- |
+| `FIREBASE_SERVICE_ACCOUNT` | the service-account JSON (raw or base64) |
+| `FIREBASE_PROJECT_ID` | `good-palantir` (default) |
+| `FIREBASE_STORAGE_BUCKET` | `good-palantir.firebasestorage.app` (default) |
+| `CLOUD_CACHE` | `0` switches the cache and backlog off |
+| `BACKLOG_KEEP_DAYS` | 90 (default) |
+| `BACKLOG_HOUR_ET` | 15 (default, the 15:00 ET store) |
+| `BOOT_SEED` | `0` skips the boot seed |
+
+`GET /api/cache-status` reports whether Firebase is connected, the last bundle
+size and the last backlog day saved (no secrets).
+
+**API: daily backlog.** At the 15:00 ET store the API saves the day's desk
+index (title, source, url, date, place, risk, tags, summary per record) to
+`backlog/<day>.json` in Storage with a small Firestore row per day (day,
+count, savedAt, bytes). Days older than 90 are deleted. The desk index merges
+the whole backlog with today's build, so Batman Mode's record count and Search
+records reach earlier days, and the app reads `/api/desk/index` (with the
+backlog) before the snapshot's index file. The API route, the web's
+discovery index and the native Batman list cap went up (900 to 3000 rows).
+
+**API: load hardening.** The native News page tries the wire a second time
+when a Render instance is still waking, then falls back to the collector's
+published snapshot files on the CDN for news, X posts and videos, so the wire
+answers even while Render is asleep. `firebase-admin` is in package.json and
+the lock.

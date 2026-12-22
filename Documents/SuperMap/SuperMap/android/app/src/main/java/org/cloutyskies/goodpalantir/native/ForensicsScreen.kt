@@ -194,6 +194,11 @@ fun ForensicsScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                 leading = { GoodBarButton("‹", "Close Forensics") { onClose() } },
             )
         },
+        bottomBar = {
+            GoodTabBar(selectedId = "tools") { tab ->
+                GoodRoutes.route(JSONObject().put("path", tab.path))
+            }
+        },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),

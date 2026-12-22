@@ -161,6 +161,7 @@ fun HomeScreen(onAction: (JSONObject) -> Unit) {
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            item(key = "update") { GoodUpdateBanner() }
             if ("threatSummary" in visibleCards) {
                 item(key = "threat") {
                     GoodStagger(index = 0) {

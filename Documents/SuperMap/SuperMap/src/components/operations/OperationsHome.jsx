@@ -324,7 +324,7 @@ export default function OperationsHome({
           ) : null}
 
           {showX ? (
-            <Panel index="04" title="X / OSINT" {...layout.props('x')} meta={`${images.length} images`} onOpen={go('osint-x')}>
+            <Panel index="04" title="X Posts" {...layout.props('x')} meta={`${images.length} images`} onOpen={go('osint-x')}>
               {images.length ? (
                 <div className="op-filmstrip">
                   {images.map((item, i) => (

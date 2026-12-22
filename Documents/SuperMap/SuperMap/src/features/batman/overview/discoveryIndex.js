@@ -543,17 +543,32 @@ function fromPublished(row) {
   }
 }
 
-/** Read the published index once the manifest names it, and again on each version. */
+/**
+ * Read the published index once the manifest names it, and again on each
+ * version. The API's own desk index adds the daily backlog on top of today's
+ * records, so when it answers with more rows it becomes the one in use; the
+ * snapshot file stays the fallback while Render is asleep.
+ */
 function loadPublishedIndex() {
   return loadSnapshot('index').then((data) => {
-    if (!data || !Array.isArray(data.records) || !data.records.length) return null
-    if (publishedIndex && publishedIndex.builtAt && publishedIndex.builtAt === data.builtAt) {
-      return publishedIndex
+    if (data && Array.isArray(data.records) && data.records.length) {
+      if (!publishedIndex || publishedIndex.builtAt !== data.builtAt) {
+        publishedIndex = data
+        window.dispatchEvent(new CustomEvent('supermap:discovery-changed'))
+      }
     }
-    publishedIndex = data
-    window.dispatchEvent(new CustomEvent('supermap:discovery-changed'))
-    return publishedIndex
-  }).catch(() => null)
+  }).catch(() => null).then(() => {
+    return apiGetJson('/api/desk/index', { timeoutMs: 12000 }).then((res) => {
+      const live = res?.data
+      if (!live || !Array.isArray(live.records) || !live.records.length) return publishedIndex
+      const current = publishedIndex?.records?.length || 0
+      if (live.records.length < current) return publishedIndex
+      if (publishedIndex && publishedIndex.builtAt === live.builtAt && live.records.length === current) return publishedIndex
+      publishedIndex = live
+      window.dispatchEvent(new CustomEvent('supermap:discovery-changed'))
+      return publishedIndex
+    }).catch(() => publishedIndex)
+  })
 }
 
 /** Entities: published snapshot first, API cache second. Never an upstream call. */
