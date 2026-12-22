@@ -108,15 +108,16 @@ or the 28-call/24h budget.
 
 ---
 
-## 3. Releases: v0.5 is current, v0.4 is older
+## 3. Releases: v0.6 is current
 
-v0.5 is published:
-https://github.com/TheCloutySkies/Good-Palantir-Android/releases/tag/v0.5
+v0.6 is published (auto update, the new bottom bar with the All screens grid,
+X Posts and the Firebase cache and backlog work):
+https://github.com/TheCloutySkies/Good-Palantir-Android/releases/tag/v0.6
 
 | Asset | Size |
 | --- | --- |
-| `good-palantir-0.5-android.apk` | 63.4 MB |
-| `good-palantir-0.5-wear.apk` | 5.0 MB |
+| `good-palantir-0.6-android.apk` | 63.4 MB |
+| `good-palantir-0.6-wear.apk` | 5.0 MB |
 
 Its release notes say **Signing: release key from repository secrets** and
 **Google Sign-In: packaged with Firebase `google-services.json`**. Install this
