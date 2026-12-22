@@ -1,4 +1,4 @@
-# Good Palantir Android: v0.4 status and checks
+# Good Palantir Android: v0.5 status and checks
 
 What is done, what is still open, and how to check each part. Do the open
 sections in order.
@@ -108,24 +108,25 @@ or the 28-call/24h budget.
 
 ---
 
-## 3. v0.4 release
+## 3. Releases: v0.5 is current, v0.4 is older
 
-The release is published:
-https://github.com/TheCloutySkies/Good-Palantir-Android/releases/tag/v0.4
+v0.5 is published:
+https://github.com/TheCloutySkies/Good-Palantir-Android/releases/tag/v0.5
 
 | Asset | Size |
 | --- | --- |
-| `good-palantir-0.4-android.apk` | 63.4 MB |
-| `good-palantir-0.4-wear.apk` | 5.0 MB |
+| `good-palantir-0.5-android.apk` | 63.4 MB |
+| `good-palantir-0.5-wear.apk` | 5.0 MB |
 
-The release notes say **Signing: release key from repository secrets**, so the
-Android signing secrets are working. Google Sign-In is not in this build
-(`Google Sign-In: not configured in this build; email and anonymous accounts
-work`); it comes after section 4 in the next release.
+Its release notes say **Signing: release key from repository secrets** and
+**Google Sign-In: packaged with Firebase `google-services.json`**. Install this
+one on the phone: tap the APK, allow your browser to install unknown apps,
+then **Install**. The first v0.5 run failed at the Gradle step; the rerun on the
+same commit passed, and the workflow now writes the Firebase config and any
+build error into the run Summary.
 
-Install on the phone: tap `good-palantir-0.4-android.apk`, allow your browser
-to install unknown apps, then tap **Install**. Upgrading over `v0.3` works
-because the release signing key is in the repository secrets.
+v0.4 (no Google config):
+https://github.com/TheCloutySkies/Good-Palantir-Android/releases/tag/v0.4
 
 The release was built from commit `dd2b535` on the `release/v0.4` branch, the
 same commit as `main`.
@@ -148,44 +149,43 @@ The debug APK is at
 
 ---
 
-## 4. Google Sign-In (after v0.4 is installed)
+## 4. Google Sign-In: provider on, v0.5 packaged, fingerprints missing
 
-`GOOGLE_SERVICES_JSON` was added to the repository secrets on 2026-12-22, so
-step 8 below is done. The rest is the Firebase Android app, its fingerprints,
-the enabled Google provider and the next APK release.
+Status on 2026-12-22:
+
+- The Google provider is enabled in Firebase Authentication. A sign-in probe
+  (`accounts:createAuthUri` with `providerId=google.com`) answers with the web
+  OAuth client `619684159362-lg95n2sgh4aon3b9pb54djkpoh1f0va9.apps.googleusercontent.com`.
+- `GOOGLE_SERVICES_JSON` is in the repository secrets, and the v0.5 APK was
+  built with it: the release notes say "Google Sign-In: packaged with Firebase
+  `google-services.json`". The v0.5 APK is signed with the release key.
+- The one `google-services.json` on this Mac (`~/Downloads/google-services.json`,
+  dated 2026-12-21 05:27 UTC) holds only the web OAuth client (`client_type`
+  3). It has no Android OAuth client with a certificate hash, so no signing
+  fingerprint was registered for the Android app when the file was downloaded.
+  If the secret was set from this file, Google Sign-In on the phone fails with
+  DEVELOPER_ERROR (10).
+
+What is left:
 
 1. Open https://console.firebase.google.com/project/good-palantir/settings/general
-2. Scroll to **Your apps**, click **Add app** then **Android**.
-3. Android package name: `org.cloutyskies.goodpalantir`
-4. App nickname: `Good Palantir Android`
-5. Get the fingerprints on this Mac:
+2. Scroll to **Your apps** and open the Android app `org.cloutyskies.goodpalantir`
+   (add it there first if it is not listed).
+3. Add these fingerprints of the v0.5 release key:
+   - SHA-1: `4D:1C:BD:6A:99:AD:73:D7:05:94:33:4D:C4:E2:A1:0B:EE:7E:91:60`
+   - SHA-256: `C7:88:7F:5B:E0:0C:98:A8:0A:3C:5C:A4:60:FD:F1:3B:4F:9A:16:5B:0B:D4:1C:48:84:55:3F:6C:DE:B1:84:DB`
+4. Download the updated `google-services.json` and replace the secret:
 
 ```bash
-# Release/upload key (the same keystore used by the APK workflow)
-keytool -list -v -keystore /path/to/upload-keystore.jks -alias upload
-
-# Debug key on this Mac (optional, for local debug builds)
-keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android
-```
-
-6. Copy the **SHA-1** (and **SHA-256**) from both outputs into the Firebase
-   Android app, then click **Save**.
-7. Download `google-services.json` from Firebase to `~/Downloads/google-services.json`.
-8. Add it as the repository secret:
-
-```bash
-cd /Users/cloutyskies/Good-Palantir-Android
 gh secret set GOOGLE_SERVICES_JSON --repo TheCloutySkies/Good-Palantir-Android < <(base64 -i ~/Downloads/google-services.json)
 ```
 
-9. In Firebase console, **Authentication** then **Sign-in method**, enable
-   **Google** and choose a support email.
-10. The next APK release picks it up automatically: the workflow writes
-    `android/app/google-services.json`, Gradle applies
-    `com.google.gms.google-services`, and the release notes say
-    `Google Sign-In: packaged with Firebase`.
+5. Trigger a new APK release (push a `release/v0.6` branch). The workflow packs
+   the new file, and the run Summary lists the config's packages and certificate
+   hashes from the "Check the Firebase Android config" step.
+6. Install the new APK and tap the Google button.
 
-No app code change is needed. The button already calls the native
+No app code change is needed: the button calls the native
 `@capacitor-firebase/authentication` Google sign-in.
 
 ---
