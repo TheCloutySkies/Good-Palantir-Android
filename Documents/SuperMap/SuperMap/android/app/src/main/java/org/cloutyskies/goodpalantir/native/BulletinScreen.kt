@@ -7,11 +7,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -42,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,11 +61,98 @@ import org.json.JSONObject
 
 private val BULLETIN_TABS = listOf(
     "feed" to "Feed",
+    "posts" to "Posts",
     "groups" to "Groups",
     "albums" to "Albums",
     "pals" to "Pals",
     "profile" to "Profile",
 )
+
+private val PPN_THEMES = listOf(
+    "midnight" to "Midnight",
+    "matrix" to "Matrix",
+    "sunset" to "Sunset",
+    "ocean" to "Ocean",
+    "vapor" to "Vapor",
+    "forest" to "Forest",
+    "classic" to "Classic",
+    "mono" to "Mono",
+    "custom" to "Custom",
+)
+
+/** iOS GoodSocialPalette: the profile's own colours (theme id or custom CSS). */
+private data class PpnPalette(val accent: Color, val bg: Color, val card: Color, val ink: Color)
+
+private fun ppnPalette(profile: JSONObject?): PpnPalette {
+    var accent = Color(0xFF60A5FA)
+    var bg = Color(0xFF0B1020)
+    var card = Color(0xFF131B31)
+    var ink = Color(0xFFE6EDF7)
+    when (profile?.str("profileTheme")?.ifBlank { "midnight" } ?: "midnight") {
+        "matrix" -> { accent = Color(0xFF4ADE80); bg = Color(0xFF06130D); card = Color(0xFF0D2118); ink = Color(0xFFD7F5E2) }
+        "sunset" -> { accent = Color(0xFFFB923C); bg = Color(0xFF1B0F12); card = Color(0xFF2A171C); ink = Color(0xFFFFE9DC) }
+        "ocean" -> { accent = Color(0xFF22D3EE); bg = Color(0xFF071824); card = Color(0xFF0D2838); ink = Color(0xFFDCF3FA) }
+        "vapor" -> { accent = Color(0xFFF472B6); bg = Color(0xFF160C24); card = Color(0xFF241338); ink = Color(0xFFF6E6FF) }
+        "forest" -> { accent = Color(0xFFA3E635); bg = Color(0xFF101509); card = Color(0xFF1B2410); ink = Color(0xFFEEF7DD) }
+        "classic" -> { accent = Color(0xFF0EA5E9); bg = Color(0xFFF4F7FB); card = Color(0xFFFFFFFF); ink = Color(0xFF0F172A) }
+        "mono" -> { accent = Color(0xFFE5E7EB); bg = Color(0xFF0A0A0A); card = Color(0xFF171717); ink = Color(0xFFF5F5F5) }
+        "custom" -> {
+            accent = Color(0xFFA78BFA); bg = Color(0xFF0C0B14); card = Color(0xFF17152A); ink = Color(0xFFECE9FF)
+            val css = profile?.str("customCss").orEmpty()
+            for (part in css.split(";")) {
+                val pieces = part.split(":", limit = 2).map { it.trim() }
+                if (pieces.size != 2) continue
+                when (pieces[0]) {
+                    "--sp-accent" -> accent = goodHex(pieces[1], accent)
+                    "--sp-bg" -> bg = goodHex(pieces[1], bg)
+                    "--sp-card" -> card = goodHex(pieces[1], card)
+                    "--sp-ink" -> ink = goodHex(pieces[1], ink)
+                }
+            }
+        }
+    }
+    return PpnPalette(accent, bg, card, ink)
+}
+
+/** iOS flatCard / paletteCard: 4dp corners, the card colour and a hairline border. */
+@Composable
+private fun PpnCard(
+    modifier: Modifier = Modifier,
+    palette: PpnPalette? = null,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(4.dp)
+    val base = modifier.fillMaxWidth().clip(shape).background(palette?.card ?: GoodStyle.card)
+        .border(1.dp, palette?.ink?.copy(alpha = 0.2f) ?: GoodStyle.line, shape)
+    Column(
+        modifier = (if (onClick != null) base.clickable { onClick() } else base).padding(14.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun ppnSectionHeader(title: String, trailing: String = "") {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            title,
+            fontSize = goodSp(11f),
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.8.sp,
+            color = GoodStyle.dim,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing.isNotBlank()) Text(trailing, fontSize = goodSp(11f), fontWeight = FontWeight.Medium, color = GoodStyle.dim)
+    }
+}
+
+@Composable
+private fun ppnPresenceColor(value: String): Color = when (value.lowercase()) {
+    "online" -> GoodStyle.green
+    "away" -> GoodStyle.amber
+    "busy" -> GoodStyle.red
+    else -> GoodStyle.dim
+}
 
 private fun bulletinAction(type: String, onAction: (JSONObject) -> Unit, build: (JSONObject) -> Unit = {}) {
     val action = JSONObject().put("type", type)
@@ -102,23 +194,36 @@ private suspend fun readPickedImage(context: Context, uri: Uri): PickedImage? = 
 @Composable
 private fun PersonAvatar(person: JSONObject, size: Dp = 40.dp) {
     val photo = person.str("photoURL")
-    Surface(
-        modifier = Modifier.size(size),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    ) {
-        if (photo.isNotBlank()) {
-            RemoteBitmap(
-                url = photo,
-                contentDescription = personName(person),
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-                placeholder = personEmoji(person),
-            )
-        } else {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text(personEmoji(person), fontSize = goodSp(if (size >= 48.dp) 22f else 16f))
+    val presence = person.str("presence")
+    Box(Modifier.size(size)) {
+        Surface(
+            modifier = Modifier.size(size),
+            shape = CircleShape,
+            color = GoodStyle.card2,
+        ) {
+            if (photo.isNotBlank()) {
+                RemoteBitmap(
+                    url = photo,
+                    contentDescription = personName(person),
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    placeholder = personEmoji(person),
+                )
+            } else {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text(personEmoji(person), fontSize = goodSp(if (size >= 48.dp) 22f else 16f))
+                }
             }
+        }
+        if (presence.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(size * 0.3f)
+                    .clip(CircleShape)
+                    .background(ppnPresenceColor(presence))
+                    .border(1.5.dp, GoodStyle.bg, CircleShape),
+            )
         }
     }
 }
@@ -132,7 +237,7 @@ private fun PersonLine(person: JSONObject, subtitle: String = "") {
             Text(personName(person), fontWeight = FontWeight.SemiBold, fontSize = goodSp(14f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = subtitle.ifBlank { listOf(person.str("handle").let { if (it.isBlank()) "" else "@$it" }, person.str("headline")).filter { it.isNotBlank() }.joinToString(" · ") }
             if (line.isNotBlank()) {
-                Text(line, fontSize = goodSp(12f), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(line, fontSize = goodSp(12f), color = GoodStyle.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -141,15 +246,21 @@ private fun PersonLine(person: JSONObject, subtitle: String = "") {
 @Composable
 private fun ErrorLine(error: String, busy: Boolean) {
     if (busy) {
-        Text("Saving…", fontSize = goodSp(12f), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+        Text("Saving…", fontSize = goodSp(12f), color = GoodStyle.dim, modifier = Modifier.padding(horizontal = 4.dp))
     }
     if (error.isNotBlank()) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.errorContainer,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(GoodStyle.amber.copy(alpha = 0.12f))
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(error, color = MaterialTheme.colorScheme.onErrorContainer, fontSize = goodSp(12.5f), modifier = Modifier.padding(10.dp))
+            Icon(goodIcon("warning"), contentDescription = null, tint = GoodStyle.amber, modifier = Modifier.size(13.dp))
+            Text(error, fontSize = goodSp(13f), fontWeight = FontWeight.Medium, color = GoodStyle.ink, maxLines = 3, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -188,6 +299,14 @@ private fun TextPromptDialog(
 
 @Composable
 fun BulletinScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
+    // PPN paints with the fixed iOS palette and follows the app theme.
+    GoodIosPalette {
+        BulletinScreenBody(onAction, onClose)
+    }
+}
+
+@Composable
+private fun BulletinScreenBody(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
     val raw = BulletinStore.raw
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -222,30 +341,41 @@ fun BulletinScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
         }
     }
 
-    val subtitle = when {
-        profile != null -> "Profile"
-        bulletinId.isNotBlank() -> "Bulletin"
+    val title = when {
         threadId.isNotBlank() -> "Thread"
-        albumId.isNotBlank() -> "Album"
-        boardId.isNotBlank() -> "Group"
-        tab == "feed" -> "Feed and bulletins"
-        tab == "groups" -> "Groups and threads"
-        tab == "albums" -> "Albums and photos"
-        tab == "pals" -> "Pals and requests"
-        else -> "Your social profile"
+        boardId.isNotBlank() -> raw.rows("boards").firstOrNull { it.str("id") == boardId }?.str("name")?.ifBlank { "Group" } ?: "Group"
+        else -> "PPN"
+    }
+    val subtitle = if (signedIn) "${profile?.str("emoji").orEmpty()} ${if (profile != null) personName(profile) else raw.str("name")}".trim() else "Readable with an account"
+    val canGoBack = threadId.isNotBlank() || boardId.isNotBlank()
+    fun goBack() {
+        if (threadId.isNotBlank()) {
+            bulletinAction("selectBoard", onAction) { it.put("boardId", boardId) }
+        } else if (boardId.isNotBlank()) {
+            bulletinAction("selectBoard", onAction) { it.put("boardId", "") }
+        }
     }
 
     GoodScreen(
         topBar = {
             GoodTopBar(
-                title = "PPN",
+                title = title,
                 subtitle = subtitle,
-                leading = { GoodBarButton("‹", "Close PPN") { onClose() } },
-                trailing = {
-                    if (!signedIn) {
-                        TextButton(onClick = { bulletinAction("signIn", onAction) }) { Text("Sign in", fontSize = goodSp(13f)) }
+                leading = {
+                    if (canGoBack) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .clickable { goBack() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(goodIcon("chevronLeft"), contentDescription = "Back", tint = GoodStyle.blue, modifier = Modifier.size(18.dp))
+                        }
                     }
                 },
+                trailing = { GoodDoneButton("Done") { onClose() } },
             )
         },
         bottomBar = {
@@ -257,8 +387,8 @@ fun BulletinScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
         Column(Modifier.weight(1f).fillMaxWidth()) {
         if (!signedIn) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(4.dp),
+                color = GoodStyle.card,
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -266,7 +396,7 @@ fun BulletinScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                     Text(
                         "Sign in to post bulletins, join groups, share albums and add pals.",
                         fontSize = goodSp(13f),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = GoodStyle.dim,
                     )
                     GoodPrimaryButton("Sign in", Modifier.fillMaxWidth()) { bulletinAction("signIn", onAction) }
                 }
@@ -276,13 +406,16 @@ fun BulletinScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
         ErrorLine(raw.str("error"), raw.flag("busy"))
 
         if (profile == null && bulletinId.isBlank() && threadId.isBlank() && albumId.isBlank() && boardId.isBlank()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                BULLETIN_TABS.forEach { (id, label) ->
-                    FilterChip(selected = tab == id, onClick = { tab = id }, label = { Text(label, fontSize = goodSp(13f)) })
-                }
+            // iOS GoodSegmentedBar: Feed, Posts, Groups, Albums, Pals, Profile.
+            val tabIndex = BULLETIN_TABS.indexOfFirst { it.first == tab }.coerceAtLeast(0)
+            GoodSegmentedBar(
+                items = BULLETIN_TABS.map { it.second },
+                selection = tabIndex,
+                modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp),
+            ) { index ->
+                val next = BULLETIN_TABS.getOrNull(index)?.first ?: "feed"
+                tab = next
+                if (next == "profile") bulletinAction("openSelfProfile", onAction)
             }
         }
 
@@ -320,7 +453,8 @@ fun BulletinScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
             )
             boardId.isNotBlank() -> BoardView(raw = raw, onAction = onAction, onNewThread = { dialog = "thread" })
             else -> when (tab) {
-                "feed" -> FeedTab(raw, onAction, onCompose = { dialog = "bulletin" })
+                "feed" -> FeedTab(raw, onAction, onCompose = { dialog = "bulletin" }, onOpenPosts = { tab = "posts" })
+                "posts" -> PostsTab(raw, onAction, onCompose = { dialog = "bulletin" })
                 "groups" -> GroupsTab(raw, onAction, onCreate = { dialog = "board" })
                 "albums" -> AlbumsTab(raw, onAction, onCreate = { dialog = "album" })
                 "pals" -> PalsTab(
@@ -410,88 +544,157 @@ private fun androidx.compose.foundation.lazy.LazyListScope.bulletinItems(
 }
 
 @Composable
-private fun FeedTab(raw: JSONObject, onAction: (JSONObject) -> Unit, onCompose: () -> Unit) {
-    val signedIn = raw.flag("signedIn")
+private fun FeedTab(raw: JSONObject, onAction: (JSONObject) -> Unit, onCompose: () -> Unit, onOpenPosts: () -> Unit) {
+    // iOS feedSections: latest bulletins, then the activity feed.
     val bulletins = raw.rows("bulletins")
     val activity = raw.rows("activity")
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "feed-compose") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                GoodPrimaryButton("New bulletin", Modifier.weight(1f), enabled = signedIn) { onCompose() }
-                GoodSecondaryButton("Pals", Modifier.weight(1f)) {
-                    bulletinAction("openProfile", onAction) { it.put("uid", raw.str("uid")) }
-                }
+        item(key = "feed-latest-head") { ppnSectionHeader("LATEST BULLETINS") }
+        if (bulletins.isEmpty()) {
+            item(key = "feed-empty") { GoodEmptyLine("No bulletins yet. Be the first to post one.") }
+        } else {
+            items(bulletins.take(5).size, key = { index -> "feed-b-${bulletins[index].str("id").ifBlank { index.toString() }}" }) { index ->
+                FeedBulletinCard(bulletins[index], onAction)
+            }
+            item(key = "feed-open-bulletins") {
+                GoodFlatButton("Open bulletins", icon = goodIcon("email"), tint = GoodStyle.blue) { onOpenPosts() }
             }
         }
-        bulletinItems(activity.take(8), "activity") { row ->
-            val person = JSONObject()
-                .put("displayName", row.str("actorName"))
-                .put("emoji", row.str("actorEmoji"))
-                .put("photoURL", row.str("actorPhotoURL"))
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth().clickable {
+        item(key = "feed-activity-head") { ppnSectionHeader("ACTIVITY", activity.size.toString()) }
+        if (activity.isEmpty()) {
+            item(key = "feed-quiet") { GoodEmptyLine("The activity feed is quiet right now.") }
+        } else {
+            items(activity.size, key = { index -> "feed-a-$index" }) { index ->
+                val row = activity[index]
+                val person = JSONObject()
+                    .put("displayName", row.str("actorName"))
+                    .put("emoji", row.str("actorEmoji"))
+                    .put("photoURL", row.str("actorPhotoURL"))
+                    .put("uid", row.str("actorUid"))
+                PpnCard(onClick = {
                     if (row.str("targetType") == "profile" && row.str("targetId").isNotBlank()) {
                         bulletinAction("openProfile", onAction) { it.put("uid", row.str("targetId")) }
                     }
-                },
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PersonLine(person, goodWhen(row.num("createdAtMs").toLong()))
-                    Text(row.str("text"), fontSize = goodSp(13f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            PersonAvatar(person, 24.dp)
+                            Text(personName(person), fontSize = goodSp(13f), fontWeight = FontWeight.SemiBold, color = GoodStyle.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(goodWhen(row.num("createdAtMs").toLong()), fontSize = goodSp(11f), color = GoodStyle.dim)
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Text(row.str("text"), fontSize = goodSp(13f), color = GoodStyle.ink.copy(alpha = 0.9f), lineHeight = goodSp(17f))
                 }
             }
         }
-        if (bulletins.isEmpty()) {
-            item(key = "feed-empty") {
-                Text(
-                    "No bulletins yet. Post the first one.",
-                    fontSize = goodSp(13.5f),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(8.dp),
-                )
+    }
+}
+
+@Composable
+private fun FeedBulletinCard(row: JSONObject, onAction: (JSONObject) -> Unit) {
+    val person = personFromAuthor(row)
+    PpnCard(onClick = { bulletinAction("openBulletin", onAction) { it.put("bulletinId", row.str("id")) } }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                PersonAvatar(person, 26.dp)
+                Text(personName(person), fontSize = goodSp(13f), fontWeight = FontWeight.SemiBold, color = GoodStyle.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(goodWhen(row.num("createdAtMs").toLong()), fontSize = goodSp(11f), color = GoodStyle.dim)
+        }
+        if (row.str("mood").isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text("Mood · ${row.str("mood")}", fontSize = goodSp(11f), fontWeight = FontWeight.Medium, color = GoodStyle.dim)
+        }
+        if (row.str("title").isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(row.str("title"), fontSize = goodSp(15f), fontWeight = FontWeight.SemiBold, color = GoodStyle.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (row.str("body").isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(row.str("body"), fontSize = goodSp(14f), color = GoodStyle.ink.copy(alpha = 0.9f), lineHeight = goodSp(18f), maxLines = 4, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun PostsTab(raw: JSONObject, onAction: (JSONObject) -> Unit, onCompose: () -> Unit) {
+    // iOS bulletinsSections: the composer and every bulletin.
+    val signedIn = raw.flag("signedIn")
+    val bulletins = raw.rows("bulletins")
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (signedIn) {
+            item(key = "posts-compose") {
+                PpnCard {
+                    Text("Post a bulletin", fontSize = goodSp(15f), fontWeight = FontWeight.SemiBold, color = GoodStyle.ink)
+                    Spacer(Modifier.height(8.dp))
+                    GoodPrimaryButton("New bulletin", Modifier.fillMaxWidth(), icon = goodIcon("plus")) { onCompose() }
+                }
+            }
+        } else {
+            item(key = "posts-signed-out") {
+                PpnCard {
+                    Text("Sign in to post, comment, pick a Top 8 and keep photo albums.", fontSize = goodSp(13f), color = GoodStyle.dim)
+                    Spacer(Modifier.height(10.dp))
+                    GoodPrimaryButton("Sign in", Modifier.fillMaxWidth(), icon = goodIcon("person")) { bulletinAction("signIn", onAction) }
+                }
             }
         }
-        bulletinItems(bulletins, "bulletin") { row ->
-            BulletinCard(row, onAction)
+        item(key = "posts-head") { ppnSectionHeader("BULLETINS", bulletins.size.toString()) }
+        if (bulletins.isEmpty()) {
+            item(key = "posts-empty") { GoodEmptyLine("No bulletins yet. Post the first one.") }
         }
+        bulletinItems(bulletins, "bulletin") { row -> BulletinCard(row, onAction) }
     }
 }
 
 @Composable
 private fun BulletinCard(row: JSONObject, onAction: (JSONObject) -> Unit) {
     val person = personFromAuthor(row)
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth().clickable {
-            bulletinAction("openBulletin", onAction) { it.put("bulletinId", row.str("id")) }
-        },
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            PersonLine(person, goodWhen(row.num("createdAtMs").toLong()))
-            if (row.str("title").isNotBlank()) {
-                Text(row.str("title"), fontWeight = FontWeight.SemiBold, fontSize = goodSp(15f))
+    PpnCard(onClick = { bulletinAction("openBulletin", onAction) { it.put("bulletinId", row.str("id")) } }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                PersonAvatar(person, 26.dp)
+                Text(personName(person), fontSize = goodSp(13f), fontWeight = FontWeight.SemiBold, color = GoodStyle.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (row.str("body").isNotBlank()) {
-                Text(row.str("body"), fontSize = goodSp(13.5f), maxLines = 5, overflow = TextOverflow.Ellipsis)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (row.str("mood").isNotBlank()) {
-                    GoodPill(row.str("mood"))
-                    Spacer(Modifier.width(8.dp))
-                }
-                Spacer(Modifier.weight(1f))
-                if (row.flag("mine")) {
-                    TextButton(onClick = { bulletinAction("deleteBulletin", onAction) { it.put("bulletinId", row.str("id")) } }) {
-                        Text("Delete", fontSize = goodSp(12.5f), color = MaterialTheme.colorScheme.error)
-                    }
-                }
+            Text(goodWhen(row.num("createdAtMs").toLong()), fontSize = goodSp(11f), color = GoodStyle.dim)
+        }
+        if (row.str("mood").isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text("Mood · ${row.str("mood")}", fontSize = goodSp(11f), fontWeight = FontWeight.Medium, color = GoodStyle.dim)
+        }
+        if (row.str("title").isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(row.str("title"), fontWeight = FontWeight.SemiBold, fontSize = goodSp(15f), color = GoodStyle.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (row.str("body").isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(row.str("body"), fontSize = goodSp(14f), color = GoodStyle.ink.copy(alpha = 0.9f), lineHeight = goodSp(18f), maxLines = 5, overflow = TextOverflow.Ellipsis)
+        }
+        if (row.flag("mine")) {
+            Spacer(Modifier.height(8.dp))
+            GoodFlatButton("Delete", tint = GoodStyle.red, icon = goodIcon("trash")) {
+                bulletinAction("deleteBulletin", onAction) { it.put("bulletinId", row.str("id")) }
             }
         }
     }
@@ -514,7 +717,7 @@ private fun BulletinDetail(raw: JSONObject, onAction: (JSONObject) -> Unit, comm
         }
         if (bulletin != null) {
             item(key = "bulletin-card") {
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(4.dp), color = GoodStyle.card, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         PersonLine(personFromAuthor(bulletin), goodWhen(bulletin.num("createdAtMs").toLong()))
                         if (bulletin.str("title").isNotBlank()) Text(bulletin.str("title"), fontWeight = FontWeight.Bold, fontSize = goodSp(17f))
@@ -529,13 +732,13 @@ private fun BulletinDetail(raw: JSONObject, onAction: (JSONObject) -> Unit, comm
                 .put("displayName", comment.str("authorName"))
                 .put("emoji", comment.str("authorEmoji"))
                 .put("handle", comment.str("authorHandle"))
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(4.dp), color = GoodStyle.card, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     PersonLine(person, goodWhen(comment.num("createdAtMs").toLong()))
                     Text(comment.str("body"), fontSize = goodSp(13.5f))
                     if (comment.flag("canDelete")) {
                         TextButton(onClick = { bulletinAction("deleteBulletinComment", onAction) { it.put("commentId", comment.str("id")) } }) {
-                            Text("Delete", fontSize = goodSp(12f), color = MaterialTheme.colorScheme.error)
+                            Text("Delete", fontSize = goodSp(12f), color = GoodStyle.red)
                         }
                     }
                 }
@@ -575,13 +778,13 @@ private fun GroupsTab(raw: JSONObject, onAction: (JSONObject) -> Unit, onCreate:
         }
         if (boards.isEmpty()) {
             item(key = "groups-empty") {
-                Text("No groups yet. Start one.", fontSize = goodSp(13.5f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("No groups yet. Start one.", fontSize = goodSp(13.5f), color = GoodStyle.dim)
             }
         }
         bulletinItems(boards, "board") { board ->
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(4.dp),
+                color = GoodStyle.card,
                 modifier = Modifier.fillMaxWidth().clickable {
                     bulletinAction("selectBoard", onAction) { it.put("boardId", board.str("id")) }
                 },
@@ -594,12 +797,12 @@ private fun GroupsTab(raw: JSONObject, onAction: (JSONObject) -> Unit, onCreate:
                         if (board.flag("mine")) GoodPill("Mine")
                     }
                     if (board.str("description").isNotBlank()) {
-                        Text(board.str("description"), fontSize = goodSp(13f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(board.str("description"), fontSize = goodSp(13f), color = GoodStyle.dim)
                     }
                     Text(
                         "${board.num("threadCount").toInt()} threads · ${board.num("memberCount").toInt()} members${if (board.flag("joined")) " · joined" else ""}",
                         fontSize = goodSp(12f),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = GoodStyle.dim,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (board.flag("joined")) {
@@ -642,13 +845,13 @@ private fun BoardView(raw: JSONObject, onAction: (JSONObject) -> Unit, onNewThre
                     fontSize = goodSp(18f),
                 )
                 if (!board?.str("description").isNullOrBlank()) {
-                    Text(board?.str("description") ?: "", fontSize = goodSp(13f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(board?.str("description") ?: "", fontSize = goodSp(13f), color = GoodStyle.dim)
                 }
             }
         }
         if (threads.isEmpty()) {
             item(key = "board-empty") {
-                Text("No threads yet.", fontSize = goodSp(13.5f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("No threads yet.", fontSize = goodSp(13.5f), color = GoodStyle.dim)
             }
         }
         bulletinItems(threads, "thread") { thread ->
@@ -656,8 +859,8 @@ private fun BoardView(raw: JSONObject, onAction: (JSONObject) -> Unit, onNewThre
                 .put("displayName", thread.str("authorName"))
                 .put("emoji", thread.str("authorEmoji"))
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(4.dp),
+                color = GoodStyle.card,
                 modifier = Modifier.fillMaxWidth().clickable {
                     bulletinAction("selectThread", onAction) { it.put("threadId", thread.str("id")) }
                 },
@@ -704,7 +907,7 @@ private fun ThreadView(raw: JSONObject, onAction: (JSONObject) -> Unit, replyDra
             val person = JSONObject()
                 .put("displayName", post.str("authorName"))
                 .put("emoji", post.str("authorEmoji"))
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(4.dp), color = GoodStyle.card, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PersonLine(person, goodWhen(post.num("createdAtMs").toLong()))
@@ -751,13 +954,13 @@ private fun AlbumsTab(raw: JSONObject, onAction: (JSONObject) -> Unit, onCreate:
         }
         if (albums.isEmpty()) {
             item(key = "albums-empty") {
-                Text("No albums yet.", fontSize = goodSp(13.5f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("No albums yet.", fontSize = goodSp(13.5f), color = GoodStyle.dim)
             }
         }
         bulletinItems(albums, "album") { album ->
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(4.dp),
+                color = GoodStyle.card,
                 modifier = Modifier.fillMaxWidth().clickable {
                     bulletinAction("openAlbum", onAction) { it.put("albumId", album.str("id")) }
                 },
@@ -765,9 +968,9 @@ private fun AlbumsTab(raw: JSONObject, onAction: (JSONObject) -> Unit, onCreate:
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(album.str("title").ifBlank { "Album" }, fontWeight = FontWeight.SemiBold, fontSize = goodSp(15f))
                     if (album.str("description").isNotBlank()) {
-                        Text(album.str("description"), fontSize = goodSp(13f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(album.str("description"), fontSize = goodSp(13f), color = GoodStyle.dim)
                     }
-                    Text("By ${album.str("ownerName").ifBlank { "Member" }}", fontSize = goodSp(12f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("By ${album.str("ownerName").ifBlank { "Member" }}", fontSize = goodSp(12f), color = GoodStyle.dim)
                 }
             }
         }
@@ -794,31 +997,31 @@ private fun AlbumView(raw: JSONObject, onAction: (JSONObject) -> Unit, onAddPhot
             Column {
                 Text(album?.str("title")?.ifBlank { "Album" } ?: "Album", fontWeight = FontWeight.Bold, fontSize = goodSp(18f))
                 if (!album?.str("description").isNullOrBlank()) {
-                    Text(album?.str("description") ?: "", fontSize = goodSp(13f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(album?.str("description") ?: "", fontSize = goodSp(13f), color = GoodStyle.dim)
                 }
             }
         }
         if (photos.isEmpty()) {
             item(key = "album-empty") {
-                Text("No photos in this album yet.", fontSize = goodSp(13.5f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("No photos in this album yet.", fontSize = goodSp(13.5f), color = GoodStyle.dim)
             }
         }
         bulletinItems(photos, "photo") { photo ->
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(4.dp), color = GoodStyle.card, modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(10.dp)) {
                     RemoteBitmap(
                         url = photo.str("url"),
                         contentDescription = photo.str("caption").ifBlank { "Album photo" },
-                        modifier = Modifier.fillMaxWidth().height(200.dp).background(Color.Black, RoundedCornerShape(12.dp)),
+                        modifier = Modifier.fillMaxWidth().height(200.dp).background(Color.Black, RoundedCornerShape(4.dp)),
                         contentScale = ContentScale.Fit,
                         placeholder = "Loading photo…",
                     )
                     if (photo.str("caption").isNotBlank()) Text(photo.str("caption"), fontSize = goodSp(13f))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("By ${photo.str("ownerName").ifBlank { "Member" }}", fontSize = goodSp(12f), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        Text("By ${photo.str("ownerName").ifBlank { "Member" }}", fontSize = goodSp(12f), color = GoodStyle.dim, modifier = Modifier.weight(1f))
                         if (photo.flag("mine") || album?.flag("mine") == true) {
                             TextButton(onClick = { bulletinAction("deleteAlbumPhoto", onAction) { it.put("photoId", photo.str("id")) } }) {
-                                Text("Delete", fontSize = goodSp(12f), color = MaterialTheme.colorScheme.error)
+                                Text("Delete", fontSize = goodSp(12f), color = GoodStyle.red)
                             }
                         }
                     }
@@ -855,14 +1058,14 @@ private fun PalsTab(raw: JSONObject, onAction: (JSONObject) -> Unit, query: Stri
                     onClear = { onQuery(""); onSearch("") },
                 )
                 if (raw.flag("searching")) {
-                    Text("Searching…", fontSize = goodSp(12f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Searching…", fontSize = goodSp(12f), color = GoodStyle.dim)
                 }
             }
         }
         if (people.isNotEmpty()) {
             item(key = "pals-people-head") { GoodSectionTitle("People") }
             bulletinItems(people, "person") { person ->
-                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(4.dp), color = GoodStyle.card, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.weight(1f).clickable {
                             bulletinAction("openProfile", onAction) { it.put("uid", personUid(person)).put("person", person) }
@@ -881,7 +1084,7 @@ private fun PalsTab(raw: JSONObject, onAction: (JSONObject) -> Unit, query: Stri
             item(key = "pals-requests-head") { GoodSectionTitle("Pal requests") }
             bulletinItems(requests, "request") { request ->
                 val person = request.obj("person") ?: JSONObject()
-                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(4.dp), color = GoodStyle.card, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.weight(1f)) { PersonLine(person) }
                         GoodPrimaryButton("Accept", Modifier, enabled = raw.flag("signedIn")) {
@@ -898,7 +1101,7 @@ private fun PalsTab(raw: JSONObject, onAction: (JSONObject) -> Unit, query: Stri
             item(key = "pals-sent-head") { GoodSectionTitle("Sent requests") }
             bulletinItems(sent, "sent") { request ->
                 val person = request.obj("person") ?: JSONObject()
-                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(4.dp), color = GoodStyle.card, modifier = Modifier.fillMaxWidth()) {
                     Box(Modifier.padding(12.dp)) { PersonLine(person, "Waiting for an answer") }
                 }
             }
@@ -906,11 +1109,11 @@ private fun PalsTab(raw: JSONObject, onAction: (JSONObject) -> Unit, query: Stri
         item(key = "pals-head") { GoodSectionTitle("Pals") }
         if (pals.isEmpty()) {
             item(key = "pals-empty") {
-                Text("No pals yet. Search for people to add.", fontSize = goodSp(13.5f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("No pals yet. Search for people to add.", fontSize = goodSp(13.5f), color = GoodStyle.dim)
             }
         }
         bulletinItems(pals, "pal") { person ->
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(4.dp), color = GoodStyle.card, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f).clickable {
                         bulletinAction("openProfile", onAction) { it.put("uid", personUid(person)).put("person", person) }
@@ -941,11 +1144,11 @@ private fun OwnProfileTab(raw: JSONObject, onAction: (JSONObject) -> Unit, onEdi
             Text(
                 "Sign in to open your profile, share statuses and manage pals.",
                 fontSize = goodSp(13.5f),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = GoodStyle.dim,
             )
             GoodPrimaryButton("Sign in", Modifier.fillMaxWidth()) { bulletinAction("signIn", onAction) }
         } else {
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(4.dp), color = GoodStyle.card, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PersonLine(profile, "@${raw.str("handle").ifBlank { "member" }}")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -990,6 +1193,8 @@ private fun ProfileView(
     onSearch: (String) -> Unit,
 ) {
     val isSelf = viewerUid.isNotBlank() && personUid(profile) == viewerUid
+    // iOS GoodSocialPalette: the profile's own colours from profileTheme or customCss.
+    val palette = ppnPalette(profile)
     val statuses = profile.rows("statuses")
     val comments = profile.rows("comments")
     val albums = profile.rows("albums")
@@ -1024,30 +1229,30 @@ private fun ProfileView(
             }
         }
         item(key = "profile-head") {
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(4.dp), color = palette.card, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         PersonAvatar(profile, 60.dp)
                         Column(Modifier.weight(1f)) {
-                            Text(personName(profile), fontWeight = FontWeight.Bold, fontSize = goodSp(18f))
+                            Text(personName(profile), fontWeight = FontWeight.Bold, fontSize = goodSp(18f), color = palette.ink)
                             val handle = profile.str("handle")
                             if (handle.isNotBlank()) {
-                                Text("@$handle", fontSize = goodSp(13f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("@$handle", fontSize = goodSp(13f), color = GoodStyle.dim)
                             }
                             val number = profile.str("accountNumber")
                             if (number.isNotBlank()) {
-                                Text("Account $number", fontSize = goodSp(12f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Account $number", fontSize = goodSp(12f), color = GoodStyle.dim)
                             }
                         }
                     }
                     if (profile.str("headline").isNotBlank()) Text(profile.str("headline"), fontWeight = FontWeight.SemiBold, fontSize = goodSp(14f))
                     if (profile.str("bio").isNotBlank()) Text(profile.str("bio"), fontSize = goodSp(13.5f))
-                    if (profile.str("aboutMe").isNotBlank()) Text(profile.str("aboutMe"), fontSize = goodSp(13f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (profile.str("aboutMe").isNotBlank()) Text(profile.str("aboutMe"), fontSize = goodSp(13f), color = GoodStyle.dim)
                     if (profile.str("mood").isNotBlank()) GoodPill(profile.str("mood"))
                     val interests = profile.str("interests")
-                    if (interests.isNotBlank()) Text("Interests: $interests", fontSize = goodSp(12.5f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (interests.isNotBlank()) Text("Interests: $interests", fontSize = goodSp(12.5f), color = GoodStyle.dim)
                     val music = profile.str("music")
-                    if (music.isNotBlank()) Text("Music: $music", fontSize = goodSp(12.5f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (music.isNotBlank()) Text("Music: $music", fontSize = goodSp(12.5f), color = GoodStyle.dim)
                 }
             }
         }
@@ -1059,17 +1264,17 @@ private fun ProfileView(
                 }
             }
             bulletinItems(statuses, "status") { status ->
-                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(4.dp), color = GoodStyle.card, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(status.str("text").ifBlank { status.str("summary") }, fontWeight = FontWeight.SemiBold, fontSize = goodSp(13.5f))
                         if (status.str("summary").isNotBlank() && status.str("summary") != status.str("text")) {
-                            Text(status.str("summary"), fontSize = goodSp(13f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(status.str("summary"), fontSize = goodSp(13f), color = GoodStyle.dim)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(goodWhen(status.num("createdAtMs").toLong()), fontSize = goodSp(11.5f), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                            Text(goodWhen(status.num("createdAtMs").toLong()), fontSize = goodSp(11.5f), color = GoodStyle.dim, modifier = Modifier.weight(1f))
                             if (isSelf) {
                                 TextButton(onClick = { bulletinAction("deleteStatus", onAction) { it.put("statusId", status.str("id")) } }) {
-                                    Text("Delete", fontSize = goodSp(12f), color = MaterialTheme.colorScheme.error)
+                                    Text("Delete", fontSize = goodSp(12f), color = GoodStyle.red)
                                 }
                             }
                         }
@@ -1077,8 +1282,14 @@ private fun ProfileView(
                 }
             }
         }
-        if (topPeople.isNotEmpty()) {
-            item(key = "profile-top-head") { GoodSectionTitle("Top pals") }
+        item(key = "profile-top-head") {
+            ppnSectionHeader("TOP 8 (${minOf(topPeople.size, 8)}/8)")
+        }
+        if (topPeople.isEmpty()) {
+            item(key = "profile-top-empty") {
+                GoodEmptyLine(if (isSelf) "Pick up to 8 pals in Edit profile." else "No Top 8 picked yet.")
+            }
+        } else {
             item(key = "profile-top") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(topPeople.size, key = { index -> "top-${personUid(topPeople[index]).ifBlank { index.toString() }}" }) { index ->
@@ -1095,8 +1306,8 @@ private fun ProfileView(
             item(key = "profile-albums-head") { GoodSectionTitle("Albums", trailing = albums.size.toString()) }
             bulletinItems(albums, "profile-album") { album ->
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(4.dp),
+                    color = GoodStyle.card,
                     modifier = Modifier.fillMaxWidth().clickable {
                         bulletinAction("openAlbum", onAction) { it.put("albumId", album.str("id")) }
                     },
@@ -1104,7 +1315,7 @@ private fun ProfileView(
                     Column(Modifier.padding(12.dp)) {
                         Text(album.str("title").ifBlank { "Album" }, fontWeight = FontWeight.SemiBold, fontSize = goodSp(14f))
                         if (album.str("description").isNotBlank()) {
-                            Text(album.str("description"), fontSize = goodSp(12.5f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(album.str("description"), fontSize = goodSp(12.5f), color = GoodStyle.dim)
                         }
                     }
                 }
@@ -1112,13 +1323,13 @@ private fun ProfileView(
         }
         item(key = "profile-comments-head") { GoodSectionTitle("Comments", trailing = comments.size.toString()) }
         bulletinItems(comments, "profile-comment") { comment ->
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(4.dp), color = GoodStyle.card, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     PersonLine(JSONObject().put("displayName", comment.str("authorName")).put("emoji", comment.str("authorEmoji")), goodWhen(comment.num("createdAtMs").toLong()))
                     Text(comment.str("body"), fontSize = goodSp(13.5f))
                     if (comment.flag("canDelete")) {
                         TextButton(onClick = { bulletinAction("deleteProfileComment", onAction) { it.put("commentId", comment.str("id")) } }) {
-                            Text("Delete", fontSize = goodSp(12f), color = MaterialTheme.colorScheme.error)
+                            Text("Delete", fontSize = goodSp(12f), color = GoodStyle.red)
                         }
                     }
                 }
@@ -1177,7 +1388,8 @@ private fun ProfileEditDialog(profile: JSONObject, onDismiss: () -> Unit, onSave
     var aboutMe by remember { mutableStateOf(profile.str("aboutMe").ifBlank { profile.str("bio") }) }
     var interests by remember { mutableStateOf(profile.str("interests")) }
     var music by remember { mutableStateOf(profile.str("music")) }
-    var profileTheme by remember { mutableStateOf(profile.str("profileTheme")) }
+    var profileTheme by remember { mutableStateOf(profile.str("profileTheme").ifBlank { "midnight" }) }
+    var customCss by remember { mutableStateOf(profile.str("customCss")) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit profile") },
@@ -1193,7 +1405,23 @@ private fun ProfileEditDialog(profile: JSONObject, onDismiss: () -> Unit, onSave
                 OutlinedTextField(value = aboutMe, onValueChange = { aboutMe = it }, label = { Text("About me") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = interests, onValueChange = { interests = it }, label = { Text("Interests") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = music, onValueChange = { music = it }, label = { Text("Music") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = profileTheme, onValueChange = { profileTheme = it }, label = { Text("Profile theme") }, modifier = Modifier.fillMaxWidth())
+                Text("Profile theme", fontWeight = FontWeight.SemiBold, fontSize = goodSp(12.5f), color = GoodStyle.dim)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PPN_THEMES.forEach { (id, label) ->
+                        FilterChip(selected = profileTheme == id, onClick = { profileTheme = id }, label = { Text(label, fontSize = goodSp(12f)) })
+                    }
+                }
+                if (profileTheme == "custom") {
+                    OutlinedTextField(
+                        value = customCss,
+                        onValueChange = { customCss = it },
+                        label = { Text("Custom colors (--sp-accent: #a78bfa; --sp-bg: ...)") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         },
         confirmButton = {
@@ -1209,6 +1437,7 @@ private fun ProfileEditDialog(profile: JSONObject, onDismiss: () -> Unit, onSave
                             .put("interests", interests.trim())
                             .put("music", music.trim())
                             .put("profileTheme", profileTheme.trim())
+                            .put("customCss", if (profileTheme == "custom") customCss.trim() else "")
                     )
                 },
                 enabled = displayName.trim().isNotEmpty(),

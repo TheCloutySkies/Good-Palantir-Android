@@ -1,6 +1,18 @@
 package org.cloutyskies.goodpalantir.native
 
 import android.content.Context
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -137,6 +150,29 @@ private fun recordFromWebHit(hit: JSONObject): JSONObject = JSONObject()
 
 @Composable
 fun BatmanScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
+    // The iPhone forces the dark palette on Batman Mode, so dynamic colour is
+    // left out here and the fixed iOS colours are used instead.
+    GoodIosPalette(dark = true) {
+        BatmanScreenBody(onAction, onClose)
+    }
+}
+
+@Composable
+private fun BatmanBackButton(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(goodIcon("chevronLeft"), contentDescription = label, tint = GoodStyle.blue, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun BatmanScreenBody(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
     val raw = BatmanStore.raw
     val context = LocalContext.current
     val cases = raw.rows("cases")
@@ -225,13 +261,11 @@ fun BatmanScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                     else -> ""
                 },
                 leading = {
-                    if (route == BatmanRoute.Home) {
-                        GoodBarButton("‹", "Close Batman Mode") { onClose() }
-                    } else {
-                        GoodBarButton("‹", "Back") { back() }
+                    BatmanBackButton(if (route == BatmanRoute.Home) "Close Batman Mode" else "Back") {
+                        if (route == BatmanRoute.Home) onClose() else back()
                     }
                 },
-                trailing = { GoodBarButton("✓", "Done") { onClose() } },
+                trailing = { GoodDoneButton("Done") { onClose() } },
             )
         },
         bottomBar = {
@@ -243,19 +277,47 @@ fun BatmanScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
         val notice = raw.obj("notice")
         val noticeSeq = notice?.num("seq")?.toInt() ?: 0
         if (notice != null && notice.str("text").isNotBlank() && noticeSeq > dismissedNotice) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (notice.str("tone") == "error") MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            val error = notice.str("tone") == "error"
+            val tint = if (error) GoodStyle.red else GoodStyle.amber
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(tint.copy(alpha = 0.16f))
+                    .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(notice.str("text"), fontSize = goodSp(13f), modifier = Modifier.weight(1f))
-                    TextButton(onClick = { dismissedNotice = noticeSeq }) { Text("Dismiss", fontSize = goodSp(12f)) }
+                Icon(
+                    if (error) goodIcon("warning") else goodIcon("info"),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    notice.str("text"),
+                    fontSize = goodSp(13f),
+                    fontWeight = FontWeight.Medium,
+                    color = if (error) GoodStyle.red else GoodStyle.ink,
+                    maxLines = 3,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { dismissedNotice = noticeSeq }, modifier = Modifier.size(34.dp)) {
+                    Icon(goodIcon("close"), contentDescription = "Dismiss message", tint = if (error) GoodStyle.red else GoodStyle.ink, modifier = Modifier.size(14.dp))
                 }
             }
         }
 
-        when (val current = route) {
+        AnimatedContent(
+            targetState = route,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                (fadeIn(tween(200)) + scaleIn(initialScale = 0.985f, animationSpec = tween(200))) togetherWith fadeOut(tween(200))
+            },
+            label = "batman-route",
+        ) { current ->
+            when (current) {
             BatmanRoute.Home -> BatmanHomeContent(
                 cases = cases,
                 records = records,
@@ -325,11 +387,12 @@ fun BatmanScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                 onAddHit = { hit -> go(BatmanRoute.ChooseCase(recordFromWebHit(hit))) },
             )
             BatmanRoute.Reports -> BatmanReportsContent(reports, onAction)
+            }
         }
     }
 
     when (dialog) {
-        "newCase" -> BatmanCaseDialog(
+        "newCase" -> BatmanNewCaseSheet(
             initialTitle = "",
             initialDescription = "",
             titleText = "New case",
@@ -342,7 +405,7 @@ fun BatmanScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
         "createWithTitle" -> {
             val record = (route as? BatmanRoute.ChooseCase)?.record
             if (record != null) {
-                BatmanCaseDialog(
+                BatmanNewCaseSheet(
                     initialTitle = record.str("title"),
                     initialDescription = "",
                     titleText = "New case with this item",
@@ -352,6 +415,28 @@ fun BatmanScreen(onAction: (JSONObject) -> Unit, onClose: () -> Unit) {
                         dialog = null
                     },
                 )
+            }
+        }
+    }
+}
+
+/** iOS BatmanNewCaseView: a half sheet with the title field and Create. */
+@Composable
+private fun BatmanNewCaseSheet(
+    initialTitle: String,
+    initialDescription: String,
+    titleText: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit,
+) {
+    var title by remember { mutableStateOf(initialTitle) }
+    var description by remember { mutableStateOf(initialDescription) }
+    GoodBottomSheet(title = titleText, heightFraction = 0.56f, onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth())
+            GoodPrimaryButton("Create case", Modifier.fillMaxWidth(), enabled = title.trim().isNotEmpty()) {
+                onSave(title.trim().ifBlank { "Untitled case" }, description.trim())
             }
         }
     }
@@ -371,88 +456,108 @@ private fun BatmanHomeContent(
     onOpenCase: (String) -> Unit,
     onOpenRecord: (JSONObject) -> Unit,
 ) {
+    // iOS BatmanHomeView: the start card or your cases, then five actions.
     val pendingReports = reports.count { !it.flag("reviewed") }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (cases.isEmpty()) {
+            item(key = "batman-start") {
+                GoodGroupCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Start with a case", fontSize = goodSp(18f), fontWeight = FontWeight.Bold, color = GoodStyle.ink)
+                        Text(
+                            "Name what you are investigating, then add records, saved items, web results and notes. Link what relates, ask ThielBot to read it, and write a report you can share.",
+                            fontSize = goodSp(13f),
+                            color = GoodStyle.dim,
+                        )
+                    }
+                }
+            }
+        } else {
+            item(key = "batman-cases-head") {
+                Text("Your cases", fontSize = goodSp(13f), fontWeight = FontWeight.SemiBold, color = GoodStyle.dim)
+            }
+            items(cases.size, key = { index -> "case-${cases[index].str("id").ifBlank { index.toString() }}" }) { index ->
+                val caseDoc = cases[index]
+                val nodeCount = caseDoc.rows("nodes").size
+                val edgeCount = caseDoc.rows("edges").size
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 62.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(GoodStyle.card)
+                        .border(1.dp, GoodStyle.line, RoundedCornerShape(14.dp))
+                        .clickable { onOpenCase(caseDoc.str("id")) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(goodIcon("folder"), contentDescription = null, tint = GoodStyle.blue, modifier = Modifier.size(18.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            caseDoc.str("title").ifBlank { "Untitled case" },
+                            fontSize = goodSp(16f),
+                            fontWeight = FontWeight.SemiBold,
+                            color = GoodStyle.ink,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "$nodeCount item${if (nodeCount == 1) "" else "s"} · $edgeCount link${if (edgeCount == 1) "" else "s"} · ${goodWhen(caseDoc.num("updatedAtMs").toLong())}",
+                            fontSize = goodSp(12f),
+                            color = GoodStyle.dim,
+                        )
+                    }
+                    if (caseDoc.str("visibility") == "public") GoodPill("Shared")
+                    Icon(goodIcon("chevronRight"), contentDescription = null, tint = GoodStyle.dim, modifier = Modifier.size(12.dp))
+                }
+            }
+        }
         item(key = "batman-actions") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GoodPrimaryButton("New case", Modifier.weight(1f)) { onNewCase() }
-                    GoodSecondaryButton("Ask ThielBot", Modifier.weight(1f)) { batmanAction("thielbot", onAction) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GoodSecondaryButton("Search records", Modifier.weight(1f)) { onSearch() }
-                    GoodSecondaryButton("Web search", Modifier.weight(1f)) { onWebSearch() }
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GoodPrimaryButton("New case", Modifier.fillMaxWidth(), icon = goodIcon("plusCircle")) { onNewCase() }
+                GoodSecondaryButton("Search records", Modifier.fillMaxWidth(), icon = goodIcon("search")) { onSearch() }
+                GoodSecondaryButton("Web search", Modifier.fillMaxWidth(), icon = goodIcon("globe")) { onWebSearch() }
+                GoodSecondaryButton("Ask ThielBot", Modifier.fillMaxWidth(), icon = goodIcon("sparkles")) { batmanAction("thielbot", onAction) }
                 GoodSecondaryButton(
                     if (pendingReports > 0) "Reports · $pendingReports need a look" else "Reports",
                     Modifier.fillMaxWidth(),
+                    icon = goodIcon("doc"),
                 ) { onReports() }
-            }
-        }
-        item(key = "batman-counts") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                BatmanStat("Cases", cases.size, Modifier.weight(1f))
-                BatmanStat("Records", records.size, Modifier.weight(1f))
-                BatmanStat("Saved", saved.size, Modifier.weight(1f))
-            }
-        }
-        item(key = "batman-cases-head") { GoodSectionTitle("Open cases", trailing = cases.size.toString()) }
-        if (cases.isEmpty()) {
-            item(key = "batman-cases-empty") {
-                Text(
-                    "No cases yet. Start one, then add records, saved places and notes to it.",
-                    fontSize = goodSp(13.5f),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        items(cases.size, key = { index -> "case-${cases[index].str("id").ifBlank { index.toString() }}" }) { index ->
-            val caseDoc = cases[index]
-            val nodeCount = caseDoc.rows("nodes").size
-            val edgeCount = caseDoc.rows("edges").size
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth().clickable { onOpenCase(caseDoc.str("id")) },
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(caseDoc.str("title").ifBlank { "Untitled case" }, fontWeight = FontWeight.SemiBold, fontSize = goodSp(15f), modifier = Modifier.weight(1f))
-                        if (caseDoc.str("visibility") == "public") GoodPill("Shared")
-                    }
-                    if (caseDoc.str("description").isNotBlank()) {
-                        Text(caseDoc.str("description"), fontSize = goodSp(13f), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text(
-                        "$nodeCount items · $edgeCount links · ${goodWhen(caseDoc.num("updatedAtMs").toLong())}",
-                        fontSize = goodSp(12f),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
         }
         if (saved.isNotEmpty()) {
             item(key = "batman-saved-head") { GoodSectionTitle("Saved items", trailing = saved.size.toString()) }
             items(saved.take(12).size, key = { index -> "saved-${saved[index].str("id").ifBlank { index.toString() }}" }) { index ->
                 val item = saved[index]
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth().clickable { onOpenRecord(item) },
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(GoodStyle.card)
+                        .border(1.dp, GoodStyle.line, RoundedCornerShape(4.dp))
+                        .clickable { onOpenRecord(item) }
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(kindLabel(item.str("kind")), fontSize = goodSp(10.5f), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        Text(item.str("title"), fontWeight = FontWeight.SemiBold, fontSize = goodSp(14f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (item.str("summary").isNotBlank()) {
-                            Text(item.str("summary"), fontSize = goodSp(12f), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
+                    Text(kindLabel(item.str("kind")), fontSize = goodSp(11f), color = GoodStyle.blue, fontWeight = FontWeight.Bold)
+                    Text(item.str("title"), fontWeight = FontWeight.SemiBold, fontSize = goodSp(14f), color = GoodStyle.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (item.str("summary").isNotBlank()) {
+                        Text(item.str("summary"), fontSize = goodSp(12f), color = GoodStyle.dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
+        }
+        item(key = "batman-counts") {
+            Text(
+                "${cases.size} cases · ${records.size} records · ${saved.size} saved",
+                fontSize = goodSp(12f),
+                color = GoodStyle.dim,
+            )
         }
     }
 }
@@ -729,74 +834,83 @@ private fun BatmanWorkspaceContent(
         }
     } else {
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            caseDoc.str("title").ifBlank { "Case" },
-                            fontWeight = FontWeight.Bold,
-                            fontSize = goodSp(19f),
-                            color = GoodStyle.ink,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (caseDoc.str("description").isNotBlank()) {
-                            Text(
-                                caseDoc.str("description"),
-                                fontSize = goodSp(12.5f),
-                                color = GoodStyle.dim,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Text(
-                            "${nodes.size} item${if (nodes.size == 1) "" else "s"} · ${edges.size} link${if (edges.size == 1) "" else "s"}" +
-                                if (isShared) " · shared" else "",
-                            fontSize = goodSp(11.5f),
-                            color = GoodStyle.dim,
-                        )
-                    }
-                    Box {
-                        GoodBarButton("⋯", "Case actions") { menuOpen = true }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Edit case", fontSize = goodSp(14f)) },
-                                onClick = { menuOpen = false; dialog = "editCase" },
-                            )
-                            if (isShared) {
-                                DropdownMenuItem(
-                                    text = { Text("Share link", fontSize = goodSp(14f)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        if (shareLink.isNotBlank()) openExternal(context, shareLink, "Shared case")
-                                    },
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                GoodGroupCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    caseDoc.str("title").ifBlank { "Case" },
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = goodSp(22f),
+                                    color = GoodStyle.ink,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Stop sharing", fontSize = goodSp(14f)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        batmanAction("setCaseShare", onAction) { it.put("caseId", caseId).put("visible", false) }
-                                    },
-                                )
-                            } else {
-                                DropdownMenuItem(
-                                    text = { Text("Share read-only link", fontSize = goodSp(14f)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        batmanAction("setCaseShare", onAction) { it.put("caseId", caseId).put("visible", true) }
-                                    },
+                                if (caseDoc.str("description").isNotBlank()) {
+                                    Text(
+                                        caseDoc.str("description"),
+                                        fontSize = goodSp(13f),
+                                        color = GoodStyle.dim,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Text(
+                                    "${nodes.size} item${if (nodes.size == 1) "" else "s"} · ${edges.size} link${if (edges.size == 1) "" else "s"}" +
+                                        if (isShared) " · shared" else "",
+                                    fontSize = goodSp(12f),
+                                    color = GoodStyle.dim,
                                 )
                             }
-                            DropdownMenuItem(
-                                text = { Text("Delete case", fontSize = goodSp(14f), color = MaterialTheme.colorScheme.error) },
-                                onClick = { menuOpen = false; dialog = "deleteCase" },
-                            )
+                            Box {
+                                GoodBarButton("", "Case actions", icon = goodIcon("ellipsis")) { menuOpen = true }
+                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Edit case", fontSize = goodSp(14f)) },
+                                        leadingIcon = { Icon(goodIcon("pencil"), contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = { menuOpen = false; dialog = "editCase" },
+                                    )
+                                    if (isShared) {
+                                        DropdownMenuItem(
+                                            text = { Text("Share link", fontSize = goodSp(14f)) },
+                                            leadingIcon = { Icon(goodIcon("link"), contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                            onClick = {
+                                                menuOpen = false
+                                                if (shareLink.isNotBlank()) openExternal(context, shareLink, "Shared case")
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Stop sharing", fontSize = goodSp(14f)) },
+                                            leadingIcon = { Icon(goodIcon("lock"), contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                            onClick = {
+                                                menuOpen = false
+                                                batmanAction("setCaseShare", onAction) { it.put("caseId", caseId).put("visible", false) }
+                                            },
+                                        )
+                                    } else {
+                                        DropdownMenuItem(
+                                            text = { Text("Share read-only link", fontSize = goodSp(14f)) },
+                                            leadingIcon = { Icon(goodIcon("link"), contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                            onClick = {
+                                                menuOpen = false
+                                                batmanAction("setCaseShare", onAction) { it.put("caseId", caseId).put("visible", true) }
+                                            },
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("Delete case", fontSize = goodSp(14f), color = GoodStyle.red) },
+                                        leadingIcon = { Icon(goodIcon("trash"), contentDescription = null, tint = GoodStyle.red, modifier = Modifier.size(18.dp)) },
+                                        onClick = { menuOpen = false; dialog = "deleteCase" },
+                                    )
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GoodPrimaryButton("Add evidence", Modifier.weight(1f), icon = goodIcon("plusCircle")) { onAddEvidence() }
+                            GoodSecondaryButton("Ask ThielBot", Modifier.weight(1f), icon = goodIcon("sparkles")) { tab = 3 }
                         }
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GoodPrimaryButton("Add evidence", Modifier.weight(1f)) { onAddEvidence() }
-                    GoodSecondaryButton("Ask ThielBot", Modifier.weight(1f)) { tab = 3 }
                 }
                 GoodSegmentedBar(
                     items = listOf("Evidence", "Links", "Timeline", "Analysis", "Report"),

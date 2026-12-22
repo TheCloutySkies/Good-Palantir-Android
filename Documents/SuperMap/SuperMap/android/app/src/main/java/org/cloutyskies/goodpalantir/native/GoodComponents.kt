@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.BorderStroke
@@ -19,9 +20,11 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -58,10 +61,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -160,7 +167,7 @@ fun GoodSegmentedBar(
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), thickness = 1.dp)
+        HorizontalDivider(color = GoodStyle.line.copy(alpha = 0.55f), thickness = 1.dp)
     }
 }
 
@@ -171,39 +178,40 @@ fun GoodTopBar(
     leading: @Composable RowScope.() -> Unit = {},
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    TopAppBar(
-        title = {
-            Column {
+    // iOS GoodTopBar: 18 bold title, 11 medium subtitle, a 38dp slot for the
+    // back chevron and a hairline under the panel.
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(GoodStyle.panel)
+            .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, content = leading)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = goodSp(18f),
+                fontWeight = FontWeight.Bold,
+                color = GoodStyle.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle.isNotBlank()) {
                 Text(
-                    text = title,
-                    fontSize = goodSp(19f),
-                    fontWeight = FontWeight.SemiBold,
+                    text = subtitle,
+                    fontSize = goodSp(11f),
+                    fontWeight = FontWeight.Medium,
+                    color = GoodStyle.dim,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        text = subtitle,
-                        fontSize = goodSp(12f),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
-        },
-        navigationIcon = { Row(verticalAlignment = Alignment.CenterVertically, content = leading) },
-        actions = { Row(verticalAlignment = Alignment.CenterVertically, content = trailing) },
-        // GoodScreen already keeps the top bar inside the safe area, so the bar
-        // does not add the status-bar inset a second time.
-        windowInsets = WindowInsets(0, 0, 0, 0),
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            titleContentColor = MaterialTheme.colorScheme.onSurface,
-            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-            actionIconContentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, content = trailing)
+    }
+    HorizontalDivider(color = GoodStyle.line, thickness = 1.dp)
 }
 
 @Composable
@@ -239,20 +247,22 @@ fun GoodBarButton(
     label: String,
     badge: Int = 0,
     enabled: Boolean = true,
+    icon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp)) {
-        if (badge > 0) {
-            BadgedBox(badge = { Badge { Text(if (badge > 9) "9+" else badge.toString()) } }) {
-                Text(symbol, fontSize = goodSp(19f), color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+    val tint = if (enabled) GoodStyle.ink else GoodStyle.dim.copy(alpha = 0.5f)
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(40.dp)) {
+        val badgeBox: @Composable () -> Unit = {
+            if (icon != null) {
+                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+            } else {
+                Text(symbol, fontSize = goodSp(19f), color = tint, textAlign = TextAlign.Center)
             }
+        }
+        if (badge > 0) {
+            BadgedBox(badge = { Badge { Text(if (badge > 9) "9+" else badge.toString()) } }) { badgeBox() }
         } else {
-            Text(
-                symbol,
-                fontSize = goodSp(19f),
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                textAlign = TextAlign.Center,
-            )
+            badgeBox()
         }
     }
 }
@@ -263,55 +273,78 @@ fun GoodCard(
     padding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
+    Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = GoodStyle.card,
+        border = BorderStroke(1.dp, GoodStyle.line),
     ) {
         Column(Modifier.padding(padding), content = content)
+    }
+}
+
+/** iOS GoodGroupCard: 18dp corners, the card colour and a hairline border. */
+@Composable
+fun GoodGroupCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = GoodStyle.card,
+        border = BorderStroke(1.dp, GoodStyle.line),
+    ) {
+        Column(content = content)
     }
 }
 
 @Composable
 fun GoodSectionTitle(title: String, trailing: String? = null, onTrailing: (() -> Unit)? = null) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontSize = goodSp(16f),
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground,
+            fontSize = goodSp(20f),
+            fontWeight = FontWeight.Bold,
+            color = GoodStyle.ink,
             modifier = Modifier.weight(1f),
         )
         if (!trailing.isNullOrBlank()) {
             if (onTrailing != null) {
-                TextButton(onClick = onTrailing) {
-                    Text(trailing, fontSize = goodSp(13f))
-                }
+                Text(
+                    text = trailing,
+                    fontSize = goodSp(13f),
+                    fontWeight = FontWeight.SemiBold,
+                    color = GoodStyle.blue,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { onTrailing() }.padding(horizontal = 6.dp, vertical = 8.dp),
+                )
             } else {
-                Text(trailing, fontSize = goodSp(13f), color = MaterialTheme.colorScheme.primary)
+                Text(trailing, fontSize = goodSp(13f), color = GoodStyle.blue)
             }
         }
     }
 }
 
 @Composable
-fun GoodPill(text: String, color: Color = MaterialTheme.colorScheme.tertiary) {
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = color.copy(alpha = 0.16f),
+fun GoodPill(text: String, color: Color = GoodStyle.blue) {
+    val shape = RoundedCornerShape(4.dp)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(GoodStyle.card2.copy(alpha = 0.6f))
+            .border(1.dp, color.copy(alpha = 0.55f), shape)
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             color = color,
-            fontSize = goodSp(12f),
+            fontSize = goodSp(11f),
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
 }
@@ -321,16 +354,27 @@ fun GoodPrimaryButton(
     text: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    icon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.height(44.dp),
-        shape = RoundedCornerShape(14.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
+    // iOS GoodPrimaryButton: the accent outline with a 12% accent fill, 4dp
+    // corners and 44dp height.
+    val tint = if (enabled) GoodStyle.blue else GoodStyle.dim.copy(alpha = 0.5f)
+    val shape = RoundedCornerShape(4.dp)
+    Box(
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .clip(shape)
+            .background(tint.copy(alpha = if (enabled) 0.12f else 0.06f))
+            .border(1.dp, tint.copy(alpha = if (enabled) 1f else 0.5f), shape)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = goodSp(15f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (icon != null) Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+            Text(text, fontSize = goodSp(15f), fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -339,18 +383,76 @@ fun GoodSecondaryButton(
     text: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    icon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.height(44.dp),
-        shape = RoundedCornerShape(14.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    // iOS GoodSecondaryButton: card2 at 65% with a line border.
+    val tint = if (enabled) GoodStyle.ink else GoodStyle.dim.copy(alpha = 0.5f)
+    val shape = RoundedCornerShape(4.dp)
+    Box(
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .clip(shape)
+            .background(GoodStyle.card2.copy(alpha = 0.65f))
+            .border(1.dp, GoodStyle.line, shape)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = goodSp(14f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (icon != null) Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+            Text(text, fontSize = goodSp(15f), fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** iOS flatButton: the 32dp small action (PPN uses them for every row action). */
+@Composable
+fun GoodFlatButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    tint: Color = GoodStyle.ink,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(4.dp)
+    val label = if (enabled) tint else tint.copy(alpha = 0.45f)
+    Box(
+        modifier = modifier
+            .heightIn(min = 32.dp)
+            .clip(shape)
+            .background(GoodStyle.card2)
+            .border(1.dp, GoodStyle.line, shape)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (icon != null) Icon(icon, contentDescription = null, tint = label, modifier = Modifier.size(13.dp))
+            Text(text, fontSize = goodSp(12f), fontWeight = FontWeight.SemiBold, color = label, maxLines = 1)
+        }
+    }
+}
+
+/** iOS GoodDoneButton: plain accent text at 16 semibold. */
+@Composable
+fun GoodDoneButton(text: String = "Done", enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            fontSize = goodSp(16f),
+            fontWeight = FontWeight.SemiBold,
+            color = if (enabled) GoodStyle.blue else GoodStyle.dim.copy(alpha = 0.5f),
+            maxLines = 1,
+        )
     }
 }
 
@@ -363,8 +465,8 @@ fun GoodDivider() {
 fun GoodEmptyLine(text: String) {
     Text(
         text = text,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = goodSp(14f),
+        color = GoodStyle.dim,
+        fontSize = goodSp(13f),
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
     )
 }
@@ -409,6 +511,49 @@ fun GoodSearchField(
 }
 
 /** GoodTabBar lives in GoodAllScreens.kt with the All screens grid. */
+
+/** A bottom sheet like the iPhone's half and large presentation. */
+@Composable
+fun GoodBottomSheet(
+    title: String,
+    heightFraction: Float = 0.62f,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Box(Modifier.fillMaxSize().clickable { onDismiss() })
+            Surface(
+                color = GoodStyle.bg,
+                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(heightFraction),
+            ) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            title,
+                            fontSize = goodSp(18f),
+                            fontWeight = FontWeight.Bold,
+                            color = GoodStyle.ink,
+                            modifier = Modifier.weight(1f),
+                        )
+                        GoodDoneButton("Done") { onDismiss() }
+                    }
+                    content()
+                }
+            }
+        }
+    }
+}
 
 /**
  * Links leave the app through Chrome Custom Tabs, keeping the Good Palantir
